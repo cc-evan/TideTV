@@ -1,3 +1,4 @@
+// Modified by TideTV contributors on 2026-12-27. GPL-3.0. See NOTICE.
 package io.opentv.live.player
 
 import android.content.Context
@@ -156,12 +157,10 @@ class Mp2Decoder(
         val chunk = ByteArray(data.remaining())
         data.duplicate().get(chunk)
         pending.push(chunk, 0, chunk.size)
-        Mp2DebugDump.writeInput(chunk)
 
         val pcmFrames = ArrayList<ShortArray>(2)
         var totalShorts = 0
         var dropped = 0
-        var failure: Exception? = null
         try {
             while (true) {
                 // 丢弃同步头之前的垃圾字节
@@ -223,17 +222,14 @@ class Mp2Decoder(
                     }
                     pcmFrames.add(pcm)
                     totalShorts += length
-                    Mp2DebugDump.write(frame, pcm, length)
                 }
             }
-        } catch (e: Exception) {
-            // 坏帧跳过即可，不要中断整个播放
-            failure = e
-        }
-
-        if (failure != null && failedFrames < MAX_LOGGED_FAILURES) {
-            Log.w(TAG, "MP2 丢帧 #$failedFrames", failure)
-            failedFrames++
+        } catch (_: Exception) {
+            // 只统计坏帧，不保存音频、异常内容或本机路径。
+            if (BuildConfig.DEBUG && failedFrames < MAX_LOGGED_FAILURES) {
+                failedFrames++
+                Log.w(TAG, "MP2 丢帧 #$failedFrames")
+            }
         }
         if (BuildConfig.DEBUG && dropped > 0) Log.d(TAG, "丢弃 $dropped 字节")
         if (totalShorts <= 0) {
@@ -443,69 +439,6 @@ private class QueueInputStream(private val queue: ByteQueue) : InputStream() {
     override fun available(): Int = queue.size
 }
 
-/** 仅调试用：把投喂给 JLayer 的压缩帧和解出的 PCM 落盘，便于离线逐采样比对 */
-internal object Mp2DebugDump {
-    private var esOut: java.io.FileOutputStream? = null
-    private var pcmOut: java.io.FileOutputStream? = null
-    private var inOut: java.io.FileOutputStream? = null
-    private var frames = 0
-    private var inputs = 0
-
-    fun open(dir: String) {
-        if (!BuildConfig.DEBUG || esOut != null) return
-        try {
-            val folder = java.io.File(dir)
-            folder.mkdirs()
-            esOut = java.io.FileOutputStream(java.io.File(folder, "mp2_es.bin"), false)
-            pcmOut = java.io.FileOutputStream(java.io.File(folder, "mp2_pcm.raw"), false)
-            inOut = java.io.FileOutputStream(java.io.File(folder, "mp2_in.bin"), false)
-            Log.d("Mp2Dump", "dump 目录 $dir")
-        } catch (e: Exception) {
-            Log.w("Mp2Dump", "创建 dump 文件失败", e)
-        }
-    }
-
-    /** 记录 ExoPlayer 交给音频渲染器的原始样本字节 */
-    fun writeInput(chunk: ByteArray) {
-        if (!BuildConfig.DEBUG || inputs >= MAX_INPUTS) return
-        val out = inOut ?: return
-        try {
-            out.write(chunk)
-            out.flush()
-            inputs++
-        } catch (e: Exception) {
-            Log.w("Mp2Dump", "写输入 dump 失败", e)
-        }
-    }
-
-    fun write(frame: ByteArray, pcm: ShortArray, length: Int) {
-        if (!BuildConfig.DEBUG) return
-        val es = esOut ?: return
-        val out = pcmOut ?: return
-        if (frames >= MAX_FRAMES) return
-        try {
-            es.write(frame)
-            val bytes = ByteArray(length * 2)
-            for (i in 0 until length) {
-                val v = pcm[i].toInt()
-                bytes[i * 2] = (v and 0xFF).toByte()
-                bytes[i * 2 + 1] = ((v shr 8) and 0xFF).toByte()
-            }
-            out.write(bytes)
-            es.flush()
-            out.flush()
-            frames++
-            if (frames <= 3) Log.d("Mp2Dump", "写入 frame=$frames es=${frame.size} pcm=$length")
-            if (frames == MAX_FRAMES) Log.d("Mp2Dump", "dump 完成 frames=$frames")
-        } catch (e: Exception) {
-            Log.w("Mp2Dump", "写 dump 失败", e)
-        }
-    }
-
-    private const val MAX_FRAMES = 2000
-    private const val MAX_INPUTS = 200
-}
-
 /** 在默认渲染器列表最前面插入自带的 MP2 软解渲染器，其余保持不变 */
 @UnstableApi
 class FreeTVRenderersFactory(context: Context) : DefaultRenderersFactory(context) {
@@ -520,7 +453,6 @@ class FreeTVRenderersFactory(context: Context) : DefaultRenderersFactory(context
         eventListener: AudioRendererEventListener,
         out: ArrayList<Renderer>
     ) {
-        if (BuildConfig.DEBUG) Mp2DebugDump.open(context.filesDir.absolutePath)
         out.add(Mp2AudioRenderer(eventHandler, eventListener, audioSink))
         super.buildAudioRenderers(
             context,

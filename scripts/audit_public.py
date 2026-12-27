@@ -21,7 +21,7 @@ MAX_TOTAL = 512 * 1024**2
 BLOCKED = re.compile(
     r"(^|/)(?:\.env(?:\..*)?|local\.properties|keystore\.properties|secrets\.properties|sources\.properties|"
     r"id_(?:rsa|ed25519|ecdsa)|\.netrc|\.git-credentials|credentials\.json)$|"
-    r"\.(?:p12|pfx|jks|keystore|dpapi|pem|key|ovpn|kdbx|m3u8?|sqlite3?|db|har|log|pcap(?:ng)?|mobileconfig|xml\.gz)$",
+    r"\.(?:p12|pfx|jks|keystore|dpapi|pem|key|ovpn|kdbx|m3u8?|sqlite3?|db|har|log|pcap(?:ng)?|mobileconfig|hprof|raw|pcm|xml\.gz)$",
     re.I,
 )
 PATTERNS = {

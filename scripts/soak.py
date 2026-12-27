@@ -36,7 +36,7 @@ def run(serial, rounds, interval=3.0):
         root = ET.fromstring(shell("cat", "/data/local/tmp/tide-soak.xml"))
         value = next((n.get("text", "") for n in root.iter("node")
                       if n.get("package") == "tv.tide.live" and
-                      "主机　127.0.0.1" in n.get("text", "")), "")
+                      "协议　HTTP · 本机" in n.get("text", "").splitlines()), "")
         name = next((x for x in NAMES if "频道　"+x in value), None)
         if not name or "状态　播放中" not in value:
             raise RuntimeError("Expected Playback information for local live_lab.py")

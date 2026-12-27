@@ -466,7 +466,7 @@ class SettingsView(context: Context) : LinearLayout(context) {
                 apply("auto", io.opentv.live.data.SourceBatch.guide(App.get().channels.sources))
             }
             .setPositiveButton("保存", null)
-            .setNegativeButton("取消", null).showOnTv()
+            .setNegativeButton("取消", null).showOnTv(sensitive = true)
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val url = input.text.toString().trim()
             if (url.isNotEmpty() && !io.opentv.live.data.SourceWebServer.isHttpUrl(url)) {
@@ -496,7 +496,7 @@ class SettingsView(context: Context) : LinearLayout(context) {
                 refresh()
             }
             .setNegativeButton("取消", null)
-            .showOnTv()
+            .showOnTv(sensitive = true)
     }
 }
 
@@ -511,6 +511,7 @@ private object EditTextFactory {
             setBackgroundResource(R.drawable.bg_search)
             maxLines = 1
             setSingleLine(true)
+            privateInput()
             setPadding(Ui.dpi(context, 14f), Ui.dpi(context, 10f), Ui.dpi(context, 14f), Ui.dpi(context, 10f))
         }
 

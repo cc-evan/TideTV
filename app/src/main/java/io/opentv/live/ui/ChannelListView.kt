@@ -2,8 +2,6 @@
 package io.opentv.live.ui
 
 import android.app.AlertDialog
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.view.LayoutInflater
 import android.view.KeyEvent
@@ -792,8 +790,7 @@ class ChannelListView @JvmOverloads constructor(
                     2 -> visibleChannels.randomOrNull()?.let { onPlay?.invoke(it) }
                     5 -> GalleryActivity.show(context, channel.id, channel.name)
                     4 -> if (repo.inDemo) onDemo?.invoke(false) else {
-                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        cm.setPrimaryClip(ClipData.newPlainText("channel", channel.url))
+                        context.copyPrivateLink(channel.url)
                         Toast.makeText(context, "地址已复制", Toast.LENGTH_SHORT).show()
                     }
                     else -> {
@@ -803,7 +800,7 @@ class ChannelListView @JvmOverloads constructor(
                             append("分组：").append(channel.groupName).append("\n")
                             if (repo.inDemo) append("来源：本地体验短片\n")
                             else append("线路数：").append(channel.routeCount).append("\n")
-                                .append("主机：").append(android.net.Uri.parse(channel.url).host.orEmpty()).append("\n")
+                                .append("协议：").append(transportLabel(channel.url)).append("\n")
                             if (now != null) append("\n正在播出：").append(now.title)
                             if (next != null) append("\n接下来：").append(next.title)
                         }

@@ -4,11 +4,14 @@ package io.opentv.live.ui
 import android.app.AlertDialog
 import android.os.Build
 import android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+import android.view.WindowManager.LayoutParams.FLAG_SECURE
 
-internal fun AlertDialog.Builder.showOnTv(): AlertDialog = create().showOnTv()
+internal fun AlertDialog.Builder.showOnTv(sensitive: Boolean = false): AlertDialog =
+    create().showOnTv(sensitive)
 
-internal fun AlertDialog.showOnTv(): AlertDialog {
+internal fun AlertDialog.showOnTv(sensitive: Boolean = false): AlertDialog {
     val target = window
+    if (sensitive) target?.addFlags(FLAG_SECURE)
     if (target == null || Build.VERSION.SDK_INT > Build.VERSION_CODES.P) {
         show()
         return this

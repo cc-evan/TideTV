@@ -5,7 +5,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioManager
 import android.media.MediaCodecList
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -1135,7 +1134,7 @@ class PlayerActivity : AppCompatActivity() {
         sb.append("分组　").append(c.groupName).append('\n')
         // RTSP 用户名和密码以及 HTTP 鉴权参数不在大屏上展示。
         if (DemoCatalog.isSample(c)) sb.append("来源　内置离线体验短片\n")
-        else sb.append("主机　").append(Uri.parse(c.routeAt(routes.index).url).host.orEmpty()).append('\n')
+        else sb.append("协议　").append(transportLabel(c.routeAt(routes.index).url)).append('\n')
         if (c.routeCount > 1) sb.append("线路　${routes.index + 1} / ${c.routeCount}\n")
         sb.append("状态　").append(if (userPaused) "已暂停" else stateName()).append('\n')
         sb.append("首帧　").append(firstFrameInfo ?: "尚未显示").append('\n')
@@ -1423,8 +1422,8 @@ class PlayerActivity : AppCompatActivity() {
         entry(favorite, R.drawable.ic_nav_favorites) { toggleFavorite() }
         if (channel.routeCount > 1) entry("切换线路 · ${routes.index + 1}/${channel.routeCount}", R.drawable.ic_option_routes) {
             val labels = (0 until channel.routeCount).map { index ->
-                val host = Uri.parse(channel.routeAt(index).url).host.orEmpty()
-                "线路 ${index + 1}   $host" + if (index == routes.index) "  ·  当前" else ""
+                val protocol = transportLabel(channel.routeAt(index).url)
+                "线路 ${index + 1}   $protocol" + if (index == routes.index) "  ·  当前" else ""
             }
             showMenu("选择线路", labels) { tune(channel, route = it) }
         }

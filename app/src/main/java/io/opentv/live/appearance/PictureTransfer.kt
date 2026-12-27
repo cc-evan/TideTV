@@ -112,7 +112,7 @@ internal class PictureTransfer(private val ui: GalleryUi, private val imported: 
             }
         }
         dialog = box
-        box.showOnTv()
+        box.showOnTv(sensitive = true)
         box.window?.apply {
             setBackgroundDrawableResource(android.R.color.transparent)
             setDimAmount(.65f)

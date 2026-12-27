@@ -5,7 +5,7 @@ Copyright (C) 2026 Aaron Huang
 
 Modified by the TideTV contributors on 2026-12-27. Changes include playback,
 channel management, programme guide rendering, remote navigation, artwork,
-the settings interface and the build configuration.
+privacy controls, the settings interface and the build configuration.
 
 This program is free software under the GNU General Public License, version 3.
 It is distributed WITHOUT ANY WARRANTY, including the implied warranties of
@@ -13,10 +13,10 @@ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See LICENSE for the full
 terms. Dependency licence texts are in docs/licenses.
 
 潮汐 TV 贡献者于 2026-12-27 修改了播放器、频道管理、节目表、遥控器操作、
-视觉资源、设置界面和构建配置。本软件按 GNU GPL 第 3 版分发，不提供担保。
+视觉资源、隐私保护、设置界面和构建配置。本软件按 GNU GPL 第 3 版分发，不提供担保。
 许可全文见 LICENSE，依赖许可见 docs/licenses。
 
 2026-12-27 に TideTV の開発者が再生機能、チャンネル管理、番組表、
-リモコン操作、画面素材、設定画面、ビルド構成を変更しました。
+リモコン操作、画面素材、プライバシー保護、設定画面、ビルド構成を変更しました。
 本ソフトウェアは GNU GPL 第 3 版の下で無保証で配布されます。
 全文は LICENSE、依存ライブラリのライセンスは docs/licenses をご覧ください。

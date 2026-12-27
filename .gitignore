@@ -67,3 +67,9 @@ __pycache__/
 *.ovpn
 *.mobileconfig
 *.pcap*
+
+# Do not publish raw media diagnostics or playback captures.
+*.pcm
+*.raw
+mp2_*.bin
+*.hprof

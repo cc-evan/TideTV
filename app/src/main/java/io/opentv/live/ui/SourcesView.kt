@@ -215,12 +215,12 @@ class SourcesView(context: Context) : LinearLayout(context) {
             }
         }
         qrDialog = dialog
-        dialog.showOnTv()
+        dialog.showOnTv(sensitive = true)
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
             addressDialog = AlertDialog.Builder(context, R.style.Theme_FreeTV_Dialog)
                 .setTitle("在手机浏览器中打开以下地址")
                 .setMessage(server.accessUrls.joinToString("\n\n") + "\n\n只在可信网络内使用，请勿分享链接。")
-                .setPositiveButton("返回二维码", null).showOnTv()
+                .setPositiveButton("返回二维码", null).showOnTv(sensitive = true)
         }
         postDelayed(expireQr, 10 * 60_000L)
     }
@@ -364,7 +364,7 @@ class SourcesView(context: Context) : LinearLayout(context) {
                 if (src.enabled) onRefreshRequest?.invoke(src.id)
             }
         }
-        dialog.showOnTv()
+        dialog.showOnTv(sensitive = true)
     }
 
     private fun addField(
@@ -394,6 +394,7 @@ class SourcesView(context: Context) : LinearLayout(context) {
                 inputType = android.text.InputType.TYPE_CLASS_TEXT or
                     android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
             }
+            privateInput()
             setPadding(Ui.dpi(context, 14f), Ui.dpi(context, 10f), Ui.dpi(context, 14f), Ui.dpi(context, 10f))
         }
         parent.addView(input, LinearLayout.LayoutParams(-1, -2))
@@ -424,8 +425,7 @@ class SourcesView(context: Context) : LinearLayout(context) {
                     }
                     "编辑" -> showEditDialog(source)
                     "复制地址" -> {
-                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                        cm.setPrimaryClip(android.content.ClipData.newPlainText("playlist", source.url))
+                        context.copyPrivateLink(source.url)
                         Toast.makeText(context, "地址已复制", Toast.LENGTH_SHORT).show()
                     }
                     "删除" -> {
@@ -497,7 +497,7 @@ class SourcesView(context: Context) : LinearLayout(context) {
                 if (s.lastUpdate > 0) append(" · 更新于 ").append(Ui.hhmm(s.lastUpdate))
                 if (s.epgUrl.isNotBlank()) append(" · 含节目单")
                 if (s.lastError.isNotBlank()) append(" · ").append(s.lastError)
-                if (!s.isFile) append(" · ").append(Uri.parse(s.url).host.orEmpty())
+                if (!s.isFile) append(" · ").append(transportLabel(s.url))
             }
             v.setOnClickListener { showSourceMenu(s) }
             Ui.focusScale(v, 1.016f)
