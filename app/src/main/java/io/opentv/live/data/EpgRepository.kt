@@ -1,4 +1,4 @@
-// 2026-12-27 TideTV：基于 Bolt IPTV 改为按地址隔离、后台解析和原子替换的节目单缓存。
+// 2026-12-27 TideTV：改为按地址隔离、后台解析和原子替换的节目单缓存。
 package io.opentv.live.data
 
 import android.content.Context

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark">
-<title>潮汐 TV 1.4.1 · 使用指南</title>
+<title>潮汐 TV 1.4.2 · 使用指南</title>
 <style>
 :root{--ink:#f7f7fa;--sub:#b8b8c0;--bright:#ffffff;--line:#343439;--base:#08080a;--card:#19191d;--dark:#121214}
 *{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:26px}
@@ -41,6 +41,12 @@ video,img{width:100%;display:block}video{aspect-ratio:16/9;max-height:74vh;objec
 .list button:disabled{opacity:.55;cursor:default}
 .hint{font-size:14px;margin-top:12px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .hint a{white-space:nowrap}
+.hint{align-items:center}
+.captionBar{display:inline-flex;padding:3px;border:1px solid #ffffff30;background:#14141896;border-radius:24px;gap:1px}
+.captionBar button{font:inherit;line-height:1.45;padding:7px 13px;border-radius:19px;border:0;white-space:nowrap;color:#e6e6eb;background:transparent;cursor:pointer}
+.captionBar button:hover{background:#ffffff1c}
+.captionBar button[aria-pressed=true]{background:#fff;color:#17171a}
+.captionBar button:focus-visible{outline:2px solid #95c9ff;outline-offset:2px}
 #missing{margin-top:14px;padding:14px 18px;border-radius:12px;background:#453a29;color:#ffe8c2}
 #missing[hidden]{display:none}
 section{margin:68px 0}.sectionhead{justify-content:space-between;gap:12px;margin:0 0 24px}
@@ -156,18 +162,18 @@ html:has(#viewer[open]){overflow:hidden}
 </head>
 <body>
 <header>
- <div class="brand"><svg aria-hidden="true" width="41" height="41" viewBox="0 0 108 108"><rect width="108" height="108" rx="26" fill="#19191c"/><path fill="#f6f6f9" d="M15 63C33 64 40 29 65 29Q81 29 92 43C64 38 64 80 33 80Q19 78 15 63"/><path d="M43 37L71 54L43 71Z" fill="#19191c"/></svg>潮汐 TV <small>v1.4.1</small></div>
+ <div class="brand"><svg aria-hidden="true" width="41" height="41" viewBox="0 0 108 108"><rect width="108" height="108" rx="26" fill="#19191c"/><path fill="#f6f6f9" d="M15 63C33 64 40 29 65 29Q81 29 92 43C64 38 64 80 33 80Q19 78 15 63"/><path d="M43 37L71 54L43 71Z" fill="#19191c"/></svg>潮汐 TV <small>v1.4.2</small></div>
  <nav aria-label="指南导航"><a href="#looks">预览</a><a href="#personal">壁纸</a><a href="#film">视频</a><a href="#begin">安装与导入</a><a href="#buttons">遥控器</a><a href="#faq">常见问题</a></nav>
 </header>
 <main>
  <div class="lead">
   <div><h1>潮汐 TV 使用指南</h1><p>从第一张壁纸开始，学会选台、收藏和定制相框。</p></div>
-  <div class="actions"><a class="action" download href="../dist/TideTV-1.4.1.apk">获取电视安装包 ↓</a><a class="soft" id="tourLink" href="../dist/TideTV-1.4.1-look.mp4" aria-haspopup="dialog">▶　30 秒看新外观</a></div>
+  <div class="actions"><a class="action" download href="../dist/TideTV-1.4.2.apk">获取电视安装包 ↓</a><a class="soft" id="tourLink" href="../dist/TideTV-1.4.2-look.mp4" aria-haspopup="dialog">▶　30 秒看新外观</a></div>
  </div>
  <section id="looks" aria-label="界面预览">
   <div class="theme-tabs" role="group" aria-label="切换界面预览">
-   <button aria-pressed="true" data-shot="0">海报</button>
-   <button aria-pressed="false" data-shot="1">浅色</button>
+   <button aria-pressed="true" data-shot="0">欢迎页</button>
+   <button aria-pressed="false" data-shot="1">海报</button>
    <button aria-pressed="false" data-shot="2">壁纸</button>
    <button aria-pressed="false" data-shot="3">相框</button>
    <button aria-pressed="false" data-shot="4">网格</button>
@@ -177,43 +183,38 @@ html:has(#viewer[open]){overflow:hidden}
   </div>
   <figure class="screen">
    <button id="expand" type="button" aria-label="放大当前电视截图" aria-haspopup="dialog">
-   <img src="screenshots/art-cinema.webp" alt="横向海报用猫咪照片作为自定义频道封面">
-   <img hidden src="screenshots/art-light.webp" alt="明亮环境里的浅色横向海报">
-   <img hidden src="screenshots/art-batch.webp" alt="电视上已收到三份素材，预览窗边猫咪照片">
-   <img hidden src="screenshots/art-glass.webp" alt="全屏显示窗边小猫，左上角是玻璃样式时钟">
+   <img src="screenshots/coast-welcome.png" alt="暮色海岸灯塔与添加播放列表的四个入口">
+   <img hidden src="screenshots/art-beacon.webp" alt="横向海报模式下的灯塔频道和选台栏">
+   <img hidden src="screenshots/art-wall.webp" alt="雪山湖畔壁纸和风景选择栏">
+   <img hidden src="screenshots/art-frame-motion.webp" alt="极光动态相框和时钟">
    <img hidden src="screenshots/art-grid.webp" alt="三列网格和六张内置短片封面">
    <img hidden src="screenshots/art-list.webp" alt="大字频道列表，显示接下来播出的节目">
    <img hidden src="screenshots/art-epg.webp" alt="节目表显示各台节目和播出时间">
    <img hidden src="screenshots/art-player.webp" alt="播放器底部给出频道、节目名和进度">
    <span aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="10" r="6.8"/><path d="M15 15L21 21M7 10H13M10 7V13"/></svg></span>
    </button>
-   <figcaption id="lookTip" aria-live="polite">在「外观与壁纸 → 显示设置 → 频道布局」切换横向海报。左右选台，向上进入分类和搜索。</figcaption>
+   <figcaption id="lookTip" aria-live="polite">欢迎页可扫码添加、手动导入播放列表。没有播放列表时，选「离线体验」即可开始。</figcaption>
   </figure>
  </section>
  <h2 class="filmTitle" id="film">遥控器上手视频</h2>
  <div class="watch">
-  <div class="film"><video id="movie" controls playsinline preload="metadata" poster="screenshots/art-film.webp" aria-label="潮汐 TV 遥控器上手指南，含中文字幕" src="../dist/TideTV-1.4.1-guide.mp4">请使用本地播放器打开同目录下的 MP4 文件。</video></div>
+  <div class="film"><video id="movie" controls playsinline preload="metadata" poster="screenshots/art-film.webp" aria-label="潮汐 TV 遥控器上手指南，含中文字幕" src="../dist/TideTV-1.4.2-guide.mp4"><track kind="subtitles" srclang="en" label="English" src="subtitles/guide.en.vtt"><track kind="subtitles" srclang="ja" label="日本語" src="subtitles/guide.ja.vtt">请使用本地播放器打开同目录下的 MP4 文件。</video></div>
   <div class="list" aria-label="视频章节">
-   <h3>选择章节播放 <span>03:40</span></h3>
+   <h3>选择章节播放 <span>01:57</span></h3>
    <button data-time="3.6"><time>00:04</time>先试试看</button>
    <button data-time="22.8"><time>00:23</time>挑选壁纸</button>
-   <button data-time="39.6"><time>00:40</time>手机批量上传</button>
-   <button data-time="61.2"><time>01:01</time>全屏相框与时钟</button>
-   <button data-time="83.6"><time>01:24</time>切换横向海报</button>
-   <button data-time="98.4"><time>01:38</time>自定义频道封面</button>
-   <button data-time="123.2"><time>02:03</time>手机添加频道</button>
-   <button data-time="142.0"><time>02:22</time>选台与收藏</button>
-   <button data-time="165.0"><time>02:45</time>最近观看与定时</button>
-   <button data-time="183.8"><time>03:04</time>查看节目表</button>
-   <button data-time="200.6"><time>03:21</time>按需调整设置</button>
+   <button data-time="39.6"><time>00:40</time>选台与收藏</button>
+   <button data-time="62.6"><time>01:03</time>最近观看与定时</button>
+   <button data-time="81.4"><time>01:21</time>查看节目表</button>
+   <button data-time="98.2"><time>01:38</time>按需调整设置</button>
   </div>
  </div>
- <p class="hint"><span>Android TV 模拟器录屏 · 示例地址仅供演示 · 视频已带字幕和按键提示音</span><span><a download href="../dist/TideTV-1.4.1-guide.mp4">保存视频</a>　<a download href="../dist/TideTV-1.4.1-guide.srt">下载 SRT 字幕</a></span></p>
+ <p class="hint"><span class="captionBar" role="group" aria-label="字幕 · Captions · 字幕言語"><button type="button" data-caption="zh" aria-pressed="true">简体中文</button><button type="button" data-caption="en" lang="en" aria-pressed="false">English</button><button type="button" data-caption="ja" lang="ja" aria-pressed="false">日本語</button></span><span><a download href="../dist/TideTV-1.4.2-guide.mp4">保存视频</a>　<a download href="../dist/TideTV-1.4.2-guide.srt">下载 SRT 字幕</a></span></p>
  <p id="missing" role="status" hidden>请先解压整个交付包，让指南和视频保存在同一文件夹。也可以单独用播放器打开 MP4，或直接阅读下面的步骤。</p>
  <section id="personal">
-  <div class="sectionhead"><h2>换一张自己的壁纸</h2><div class="actions"><button type="button" class="action" id="tryCrop" aria-haspopup="dialog">预览并裁剪照片</button><a class="soft" download href="../dist/TideTV-1.4.1-samples.zip">下载三份样例 ↓</a></div></div>
+  <div class="sectionhead"><h2>换一张自己的壁纸</h2><div class="actions"><button type="button" class="action" id="tryCrop" aria-haspopup="dialog">预览并裁剪照片</button><a class="soft" download href="../dist/TideTV-1.4.2-samples.zip">下载三份样例 ↓</a></div></div>
   <div class="pairing">
-   <img class="phone" loading="lazy" src="screenshots/art-upload.webp" alt="手机上传页，可预览和移除照片、动图、视频">
+   <img class="phone" loading="lazy" src="screenshots/alpine-upload.png" alt="手机上传页，可预览和移除照片、动图、视频">
    <div class="pairSteps">
     <h3>手机扫码，一次传多张</h3>
     <p>欢迎页选「外观」。已有频道时按菜单键，或打开「设置 → 外观与壁纸」。选择「手机上传」，让手机和电视连接同一可信网络，再扫描电视上的二维码。</p>
@@ -228,15 +229,15 @@ html:has(#viewer[open]){overflow:hidden}
   </div>
   <div class="cards controls">
    <article class="panel"><img src="screenshots/art-layout.webp" loading="lazy" alt="显示设置中选中了横向海报"><h3>调布局</h3><p>在壁纸库按菜单键或选「显示设置」。进入「频道布局」，用左右键切换横向海报、网格和大字列表。在「设置」里可以切换深浅色。</p></article>
-   <article class="panel"><img src="screenshots/art-apply.webp" loading="lazy" alt="为一个频道单独换照片"><h3>换频道封面</h3><p>长按频道卡片，选「自定义封面」。选好后按确认键，只对该频道生效。想撤销时选「原始封面」。动图与视频会取静态封面。</p></article>
-   <article class="panel"><img src="screenshots/art-loop.webp" loading="lazy" alt="显示玻璃时钟并开启 15 秒轮播"><h3>打开全屏相框</h3><p>选择「全屏欣赏」或长按首页的外观按钮。左右切图，上下调整轮播间隔。确认键隐藏或显示时钟，菜单键在简约、玻璃、大字间切换。</p></article>
+   <article class="panel"><img src="screenshots/art-custom.webp" loading="lazy" alt="频道菜单中的自定义封面选项"><h3>换频道封面</h3><p>长按频道卡片，选「自定义封面」。选好后按确认键，只对该频道生效。想撤销时选「原始封面」。动图与视频会取静态封面。</p></article>
+   <article class="panel"><img src="screenshots/art-frame-motion.webp" loading="lazy" alt="极光全屏相框"><h3>打开全屏相框</h3><p>选择「全屏欣赏」或长按首页的外观按钮。左右切图，上下调整轮播间隔。确认键隐藏或显示时钟，菜单键在简约、玻璃、大字间切换。</p></article>
   </div>
  </section>
  <section id="begin">
   <div class="sectionhead"><h2>从安装到播放</h2></div>
   <div class="cards">
    <article class="panel"><img src="screenshots/art-start.webp" loading="lazy" alt="欢迎页有扫码添加、手动导入、离线体验和外观四个入口"><span class="number">01</span><h3>把 APK 装到电视</h3>
-   <p>将 <strong>TideTV-1.4.1.apk</strong> 复制到 U 盘。用 Android 6.0 及以上电视或盒子的文件管理器打开，按系统提示安装。已装同签名的潮汐 TV 1.1.0 至 1.4.0 可直接覆盖升级。</p></article>
+   <p>将 <strong>TideTV-1.4.2.apk</strong> 复制到 U 盘。用 Android 6.0 及以上电视或盒子的文件管理器打开，按系统提示安装。已安装同签名旧版的电视可以直接覆盖升级。</p></article>
    <article class="panel"><img src="screenshots/art-grid.webp" alt="离线体验提供灯塔、热气球和山间列车等 6 段短片" loading="lazy"><span class="number">02</span><h3>体验遥控器操作</h3>
    <p>选择<strong>离线体验</strong>，按确认键播放，按上下键换台。播放时按返回键回到频道页，再按两次返回就能退出体验。短片没有声音，退出时会清除体验记录。</p></article>
    <article class="panel"><img src="screenshots/art-live.webp" alt="导入自己的列表后，电视会展示频道和节目名称" loading="lazy"><span class="number">03</span><h3>添加自己的频道</h3>
@@ -245,7 +246,7 @@ html:has(#viewer[open]){overflow:hidden}
   <p class="note">应用不提供直播源。请使用自己有权访问的播放列表。电视和手机间使用局域网 HTTP 传输，请勿分享二维码或含凭据的订阅地址。</p>
  </section>
  <section id="buttons">
-  <div class="sectionhead"><h2>遥控器速查</h2><div class="actions"><a class="soft" href="../dist/TideTV-1.4.1-keys.pdf" download>下载 PDF</a><button id="print" class="soft" type="button">打印速查卡</button></div></div>
+  <div class="sectionhead"><h2>遥控器速查</h2><div class="actions"><a class="soft" href="../dist/TideTV-1.4.2-keys.pdf" download>下载 PDF</a><button id="print" class="soft" type="button">打印速查卡</button></div></div>
   <div class="quick">
    <div class="row"><div class="binding"><kbd>确认</kbd> 短按</div><p>在频道页开始播放。播放时打开侧栏，选台后再按确认。</p></div>
    <div class="row"><div class="binding"><kbd>确认</kbd> 长按</div><p>在频道上收藏或换封面。在「外观」打开相框。播放时打开选项。</p></div>
@@ -301,7 +302,7 @@ html:has(#viewer[open]){overflow:hidden}
   <div class="editRight">
    <button type="button" class="soft" id="chooseArt">选择本机照片</button>
    <input type="file" id="localArt" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif" hidden>
-   <p id="editMsg" aria-live="polite">先用小猫试一试。拖动照片或按方向键移动主体。</p>
+   <p id="editMsg" aria-live="polite">先用雪山湖畔的示例试一试。拖动照片或按方向键移动主体。</p>
    <label for="scaleArt">缩放 <output id="scaleValue">100%</output></label>
    <input id="scaleArt" type="range" min="100" max="300" value="100" step="1">
    <div class="editTools"><button type="button" class="soft" id="turnArt">旋转 90°</button><button type="button" class="soft" id="resetArt">居中复位</button></div>
@@ -309,11 +310,11 @@ html:has(#viewer[open]){overflow:hidden}
   </div>
  </div>
  <p class="discreet">仅在当前浏览器处理，关闭后清空。首页文字和遮罩只供参考。保存为 1920 × 1080 静态 JPG 后，可用电视的「手机上传」或「本地文件」导入。</p>
- <img hidden id="starterArt" alt="" src="samples/window-cat.jpg">
+ <img hidden id="starterArt" alt="" src="samples/alpine-lake.webp">
 </dialog>
 <dialog id="tour" aria-label="30 秒外观演示">
- <video id="clip" controls playsinline preload="none" aria-label="潮汐 TV 全屏演示，展示横向海报、动态壁纸、相框和深浅色模式"></video>
- <div><a href="../dist/TideTV-1.4.1-look.mp4" download>保存演示视频</a>
+ <video id="clip" controls playsinline preload="none" aria-label="潮汐 TV 全屏演示，展示灯塔欢迎页、频道、遥控器切换和动态壁纸"></video>
+ <div><a href="../dist/TideTV-1.4.2-look.mp4" download>保存演示视频</a>
  <button type="button" id="tourClose" autofocus>关闭</button></div>
 </dialog>
 <dialog id="viewer" aria-labelledby="viewTitle">
@@ -327,10 +328,10 @@ html:has(#viewer[open]){overflow:hidden}
  <div id="enlarged"></div>
  <p id="viewTip"></p>
 </dialog>
-<footer><p>潮汐 TV 1.4.1　·　基于 Aaron Huang 的 Bolt IPTV v1.0.1 修改　·　GPLv3<br>
-<a href="../dist/TideTV-1.4.1-source.zip" download>获取对应源码</a><a href="https://github.com/AaronHvang/Bolt-IPTV/tree/v1.0.1" target="_blank" rel="noopener noreferrer">查看原项目</a><a href="#film">回到视频 ↑</a></p></footer>
+<footer><p>潮汐 TV 1.4.2　·　GNU GPL v3<br>
+<a href="../dist/TideTV-1.4.2-source.zip" download>获取对应源码</a><a href="https://github.com/cc-evan/TideTV" target="_blank" rel="noopener noreferrer">项目主页</a><a href="#film">回到视频 ↑</a></p></footer>
 <script>
-const tips=["在「外观与壁纸 → 显示设置 → 频道布局」切换横向海报。左右选台，向上进入分类和搜索。", "进入「设置」关闭深色模式。放映照片时仍会保留原来的色彩。", "左右预览壁纸，确认键保存。向下选「分别设置」可单独改变欢迎页或频道页。", "长按首页「外观」直接打开。左右切图，上下控制轮播，菜单换时钟样式，确认键隐藏或显示时钟。", "自动布局会适配电视宽度。也可在「显示设置」中选 3、4、5 列，单独显示或隐藏台号与节目名。", "在「频道布局」切换为大字列表。标题更大，右侧可查看下一档节目。", "左右查看时间轴，上下选择频道。可在顶部查看后续几天的节目。", "按上下键换台。短按确认键打开侧栏，长按确认键显示播放选项。"]
+const tips=["欢迎页可扫码添加、手动导入播放列表。没有播放列表时，选「离线体验」即可开始。", "在「外观与壁纸 → 显示设置 → 频道布局」中选择横向海报，左右选台，向上进入分类和搜索。", "左右预览壁纸，确认键保存。向下选「分别设置」可单独改变欢迎页或频道页。", "长按首页「外观」直接打开。左右切图，上下控制轮播，菜单换时钟样式，确认键隐藏或显示时钟。", "自动布局会适配电视宽度。也可在「显示设置」中选 3、4、5 列，单独显示或隐藏台号与节目名。", "在「频道布局」切换为大字列表。标题更大，右侧可查看下一档节目。", "左右查看时间轴，上下选择频道。可在顶部查看后续几天的节目。", "按上下键换台。短按确认键打开侧栏，长按确认键显示播放选项。"]
 const previews=[...document.querySelectorAll('.screen img')]
 const themes=[...document.querySelectorAll('button[data-shot]')]
 let selected=0
@@ -402,6 +403,20 @@ for(const el of [expand,enlarged]){
  },{passive:false})
 }
 const player=document.getElementById('movie')
+const captions=Array.from(document.querySelectorAll('[data-caption]'))
+function syncCaptions(){
+ const active=Array.from(player.textTracks).find(t=>t.mode==='showing')
+ const lang=active?active.language:'zh'
+ for(const b of captions)b.setAttribute('aria-pressed',String(b.dataset.caption===lang))
+}
+for(const b of captions)b.addEventListener('click',()=>{
+ for(const track of Array.from(player.textTracks)){
+  track.mode=track.language===b.dataset.caption?'showing':'disabled'
+ }
+ syncCaptions()
+})
+player.textTracks.addEventListener('change',syncCaptions)
+syncCaptions()
 const tour=document.getElementById('tour')
 const clip=document.getElementById('clip')
 const tourLink=document.getElementById('tourLink')
@@ -502,7 +517,7 @@ highlight()
     if(!w||!h||w*h>65000000||w>16384||h>16384)throw Error('图片尺寸太大，请先缩小到 6500 万像素以内。')
     clearLink()
     source=im;url=candidate;candidate=''
-    msg.textContent=(f?w+' × '+h+'。':'先用小猫试一试。')+'拖动或用方向键移动主体，调整缩放后留出标题位置。'
+    msg.textContent=(f?w+' × '+h+'。':'先用雪山湖畔的示例试一试。')+'拖动或用方向键移动主体，调整缩放后留出标题位置。'
     reset()
    }catch(error){
      if(id===version)msg.textContent=error.name==='Error'?error.message:'浏览器无法读取这张照片，请换用 JPG。'

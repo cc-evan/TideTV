@@ -46,7 +46,8 @@
     <string name="channel_dial">%1$s　 %2$s</string>
     <string name="play_failed_limit">%1$s\n已停止自动重连。按确认键重试，按上下键换台。</string>
     <string name="unsupported_source">此地址无法直接播放。请使用 HTTP、HTTPS 或 RTSP 单播。\n原生组播请先通过 udpxy 转换。按上下键换台。</string>
-    <string name="app_footer">© 2026 Aaron Huang · TideTV · %1$d 个频道</string>
+    <string name="app_footer">潮汐 TV · %1$d 个频道</string>
+    <string name="license_notice">Copyright (C) 2026 Aaron Huang\n潮汐 TV 贡献者于 2026-12-27 修改了播放器、频道管理和界面。\n\n本软件按 GNU GPL 第 3 版发布，允许依照该许可使用、修改和再分发，不提供任何担保。\n\n源码和许可全文\nhttps://github.com/cc-evan/TideTV</string>
     <string name="direct_stream">单个频道直链（HTTP、HTTPS 或 RTSP）</string>
     <string name="tide_help">使用帮助</string>
     <string name="help_progress">上下选择　·　向右操作　　 %1$02d / %2$02d</string>

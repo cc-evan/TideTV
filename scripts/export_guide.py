@@ -18,9 +18,13 @@ def embed(match):
 def build():
     html = (DOCS / "guide.html").read_text(encoding="utf-8")
     html = re.sub(r'((?:screenshots|samples)/[\w-]+\.(?:png|webp|jpg))', embed, html)
+    for lang in ("en", "ja"):
+        subtitle = f"subtitles/guide.{lang}.vtt"
+        track = b64encode((DOCS / subtitle).read_bytes()).decode("ascii")
+        html = html.replace(subtitle, "data:text/vtt;base64," + track)
     html = html.replace("../dist/", "")
     DIST.mkdir(exist_ok=True)
-    (DIST / "TideTV-1.4.1-guide.html").write_text(html, encoding="utf-8")
+    (DIST / "TideTV-1.4.2-guide.html").write_text(html, encoding="utf-8")
 
 
 if __name__ == "__main__":

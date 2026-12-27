@@ -1,4 +1,4 @@
-// TideTV 修改版，2026-12-27。基于 Aaron Huang 的 Bolt IPTV v1.0.1。
+// Modified by TideTV contributors on 2026-12-27. GPL-3.0. See NOTICE.
 package io.opentv.live.ui
 
 import android.app.AlertDialog
@@ -71,7 +71,7 @@ class SettingsView(context: Context) : LinearLayout(context) {
             ""),
         Engine("播放引擎", R.drawable.ic_option_codec,
             ""),
-        License("开源说明", R.drawable.ic_option_info,
+        License("开源许可", R.drawable.ic_option_info,
             "")
     }
     private val focusRows = linkedMapOf<Option, View>()
@@ -196,7 +196,13 @@ class SettingsView(context: Context) : LinearLayout(context) {
         group("关于")
         row(Option.Version, "v${BuildConfig.VERSION_NAME}", chevron = false)
         row(Option.Engine, "Media3 / ExoPlayer", chevron = false)
-        row(Option.License, "基于 Bolt IPTV · GPLv3", chevron = false)
+        row(Option.License, "GNU GPL v3") {
+            AlertDialog.Builder(context, R.style.Theme_FreeTV_Dialog)
+                .setTitle("潮汐 TV · 开源许可")
+                .setMessage(R.string.license_notice)
+                .setPositiveButton("关闭", null)
+                .showOnTv()
+        }
 
         container.addView(TextView(context).apply {
             text = context.getString(R.string.app_footer,repo.channels.size)

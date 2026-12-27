@@ -1,4 +1,4 @@
-// 2026-12-27 TideTV：基于 Bolt IPTV 节目单，改为按行绘制可见时段、共享时间窗口和焦点。
+// 2026-12-27 TideTV：节目单改为按行绘制可见时段、共享时间窗口和焦点。
 package io.opentv.live.ui
 
 import android.content.Context

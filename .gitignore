@@ -56,3 +56,14 @@ secrets.properties
 /output/
 /tmp/
 *.zip
+
+# Local review files and Python caches
+__pycache__/
+*.py[cod]
+*.har
+*.sqlite*
+*.db
+*.kdbx
+*.ovpn
+*.mobileconfig
+*.pcap*

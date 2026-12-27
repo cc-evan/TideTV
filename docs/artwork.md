@@ -28,13 +28,9 @@ Asset type: cinematic nature photograph as an original wallpaper for a widescree
 Use case: premium original photographic wallpaper for a landscape 16:9 television screen. Full-bleed high aerial photograph of sweeping sculptural desert sand dunes at golden hour. The elegant curved ridge of one high ochre-copper dune, smooth as a fine ribbon, rises from the lower centre toward the RIGHT third where the sunlight catches its crest. Fine realistic wind-carved ripples, very subtle dust. Behind are overlapping apricot dune ridges fading into atmospheric haze. The entire left third is a darker, calm umber-to-aubergine slope in shadow with little contrast, leaving space to set text over later. Top edge calm negative space. A refined fine-art geometric composition with delicate sunset light, tactile, restrained, no saturation boost or heavy HDR. No sky required, no humans, no animals, no structures, no lettering, text, graphics, logos, or vignettes.
 ~~~
 
-## 1.4.0 · [窗边的小猫](samples/window-cat.jpg)
+## 1.4.2 · [雪山湖畔示例](samples/alpine-lake.webp)
 
-这是用内置 ImageGen 生成并导出为 JPG 的手机上传样图。没有使用个人相册。
-
-~~~text
-Use case: original sample photograph for a family TV photo album to demonstrate a user-selected wallpaper. Full-bleed widescreen 16:9 horizontal lifestyle photography. A little ginger-and-white domestic kitten with fluffy fur and beautifully lit whiskers lies on a chunky charcoal-blue knitted blanket on a windowsill, head up, both amber eyes looking towards the LEFT of frame. Kitten face at x=74%, y=39%; keep both ears intact and at least 14 percent of frame height away from the top boundary. Cosy intimate evening, mauve-blue twilight and amber city lights in soft bokeh beyond the glass, rain droplets on the window, natural warm light from the right catches the ginger fur. Shallow depth of field, subtle cinematic film grain, realistic still photograph, deep navy shadows. Kitten occupies rightmost 42% of the frame, very open quiet left half with soft dark indigo window glass and lights suitable for later overlaid typography. No collar, no people, no visible writing, no watermark, no logos or graphics. Make the central feature adorable, with anatomically correct proportions, understated and natural.
-~~~
+手机上传示例和照片裁剪工具使用内置的雪山风景，不涉及用户相册。项目首页的灯塔图来自空播放列表的欢迎页，没有频道地址或配对信息。
 
 ## [极光之夜](../app/src/main/assets/gallery/north.gif)
 
@@ -44,4 +40,4 @@ Use case: original sample photograph for a family TV photo album to demonstrate 
 
 [Scenes.java](../scripts/Scenes.java) 将 6 个原创场景直接渲染为两套封面。普通网格沿用轻量缩略图，横向海报在焦点停稳后加载 [1920 × 1080 插画](../app/src/main/assets/gallery/posters/orbit.webp)。`java -Djava.awt.headless=true -DheroesOnly=true scripts/Scenes.java` 可只重建这组图片。
 
-交付包中的样例取自本项目。照片是窗边小猫，动图为极光之夜，视频为[山间列车](../app/src/main/assets/trial/rail.mp4)。操作视频的画面来自 Android TV 模拟器和手机尺寸的浏览器。原始二维码已遮挡。按键声来自用 Sound 生成的独立按键音效，没有配乐或旁白。
+交付包中的样例取自本项目。照片是雪山湖畔，动图为极光之夜，视频为[山间列车](../app/src/main/assets/trial/rail.mp4)。新版操作视频使用 Android TV 模拟器的离线体验和本地测试频道录屏。剪辑时排除了配对和个人相册页面。按键声来自用 Sound 生成的独立按键音效，没有配乐或旁白。

@@ -1,4 +1,4 @@
-// TideTV 修改版，2026-12-27。基于 Aaron Huang 的 Bolt IPTV v1.0.1。
+// Modified by TideTV contributors on 2026-12-27. GPL-3.0. See NOTICE.
 package io.opentv.live.ui
 
 import android.annotation.SuppressLint
