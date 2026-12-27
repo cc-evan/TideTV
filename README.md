@@ -1,4 +1,6 @@
-# 潮汐 TV · TideTV 1.4.1
+# 潮汐 TV · TideTV
+
+![潮汐 TV 的暮色海岸欢迎页。可以扫码添加播放列表、手动导入、离线体验或更换外观。](docs/screenshots/coast-welcome.png)
 
 [下载 Android TV 安装包](https://github.com/cc-evan/TideTV/releases/download/v1.4.1/TideTV-1.4.1.apk) · [完整离线包与操作视频](https://github.com/cc-evan/TideTV/releases/download/v1.4.1/TideTV-1.4.1-complete.zip) · [版本说明与校验值](https://github.com/cc-evan/TideTV/releases/tag/v1.4.1) · [GPLv3](LICENSE)
 
@@ -10,8 +12,6 @@ TideTV is an Android TV live player with remote navigation, M3U and TXT playlist
 
 [下载交互指南与裁图工具](https://github.com/cc-evan/TideTV/releases/download/v1.4.1/TideTV-1.4.1-guide.html) · [验证记录](docs/verification.md) · [播放菜单](docs/screenshots/art-menu.webp) · [节目表](docs/screenshots/art-epg.webp)
 
-![横向海报，频道封面换成窗边小猫](docs/screenshots/art-cinema.webp)
-
 ## 1.4.1 换台修复
 
 本次更新优化数字选台、方向键切换以及 HLS 首帧恢复。新旧版实测数据和测试条件见[电视换台验证](docs/verification.md)。1.4.0 的外观演示、样例和操作教程仍然适用。
@@ -20,13 +20,13 @@ TideTV is an Android TV live player with remote navigation, M3U and TXT playlist
 
 1. 在[欢迎页](docs/screenshots/art-start.webp)选择「外观」。已有频道时，按菜单键、点击图片图标，或进「设置 → 外观与壁纸」。内置海岸、[雪山](docs/screenshots/art-alpine.webp)、[沙丘](docs/screenshots/art-dunes.webp)、[动态极光](docs/screenshots/art-north.webp)和极简纯色。不导入直播源也能换壁纸。
 2. 在壁纸库打开「显示设置 → 频道布局」。左右切到[横向海报](docs/screenshots/art-showcase.webp)，按两次返回。选择「离线体验」，左右选台，上键进入分类和搜索。想一次看更多频道，可以选[自动网格](docs/screenshots/art-grid.webp)、3、[4](docs/screenshots/art-four.webp) 或 [5 列](docs/screenshots/art-five.webp)，也可选[大字列表](docs/screenshots/art-list.webp)。窄屏、低内存和放大字体后空间不足的设备会收起横向海报或减少列数。
-3. 长按频道卡片，选[自定义封面](docs/screenshots/art-apply.webp)，为这个台选择一张图。要让背景也跟着选台变化，壁纸选「跟随频道」。想恢复原有卡片，重新进入封面设置，选择「原始封面」。
+3. 长按频道卡片，选[自定义封面](docs/screenshots/art-custom.webp)，为这个台选择一张图。要让背景也跟着选台变化，壁纸选「跟随频道」。想恢复原有卡片，重新进入封面设置，选择「原始封面」。
 
 ## 自己的照片、动图和短视频
 
-- 在电视选「手机上传」，同一可信局域网内的手机扫码。可多选、预览并移除项目。[手机上传页](docs/screenshots/art-upload.webp)会显示剩余空间。成功后电视[停在第一项](docs/screenshots/art-batch.webp)，左右预览，确认才会换壁纸。电视有系统文件选择器时也可从 U 盘逐个导入。
-- 确认键同时应用到欢迎页和频道页。「分别设置」可以只改其中一页。进入[显示设置](docs/screenshots/art-layout.webp)选择铺满、完整显示、靠左或上、靠右或下，调整遮罩明暗和顶部主图或全屏样式。首页时钟、网格台号与卡片节目名可分别开关。「设置 → 深色模式」可以切换[浅色](docs/screenshots/art-light.webp)。首次使用仍为深色自动布局，升级保留原偏好。
-- 长按首页的外观按钮，或在壁纸库选择「全屏欣赏」。左右切换，上下调整轮播，确认键显隐时钟，菜单键在[简约](docs/screenshots/art-frame.webp)、[玻璃](docs/screenshots/art-glass.webp)和[大字](docs/screenshots/art-clock.webp)间切换。相框时钟每两分钟换一个角落。相框轮播与首页壁纸轮播分别设置，默认关闭。选用个人壁纸并开启轮播会展示整个个人相册。内置风景单独轮播。
+- 在电视选「手机上传」，同一可信局域网内的手机扫码。可多选、预览并移除项目。手机上传页会显示剩余空间。成功后电视停在第一项，左右预览，确认才会换壁纸。电视有系统文件选择器时也可从 U 盘逐个导入。
+- 确认键同时应用到欢迎页和频道页。「分别设置」可以只改其中一页。进入[显示设置](docs/screenshots/art-layout.webp)选择铺满、完整显示、靠左或上、靠右或下，调整遮罩明暗和顶部主图或全屏样式。首页时钟、网格台号与卡片节目名可分别开关。「设置 → 深色模式」可以切换[浅色](docs/screenshots/art-balloon.webp)。首次使用仍为深色自动布局，升级保留原偏好。
+- 长按首页的外观按钮，或在壁纸库选择「全屏欣赏」。左右切换，上下调整轮播，确认键显隐时钟，菜单键在[简约](docs/screenshots/art-frame-motion.webp)、玻璃和大字间切换。相框时钟每两分钟换一个角落。相框轮播与首页壁纸轮播分别设置，默认关闭。选用个人壁纸并开启轮播会展示整个个人相册。内置风景单独轮播。
 - 「管理相册」中能重命名、应用或删除。删除会还原用到该项的壁纸与封面，保留手机或 U 盘原文件。「恢复显示默认」保留相册、封面和深浅色偏好。清除应用数据或卸载会清空相册，重要文件请保留原件。
 - 电脑或手机打开离线指南中的「预览并裁剪照片」，可本地拖动、缩放、旋转照片，参照深色或浅色欢迎页构图。导出 1920 × 1080 JPG，参考文字和遮罩不会进入文件。裁图工具不会主动上传图片。动态文件请直接用电视扫码发送。
 
@@ -100,7 +100,7 @@ python scripts/focus_check.py --device emulator-5554
 python scripts/appearance_check.py --device emulator-5554
 ```
 
-前者重复移动 120 次，后者检查动图、横向海报、播放返回和切回自动排列。脚本仅操作测试界面。测试用户媒体验收时可用[示例照片](docs/samples/window-cat.jpg)、[极光动图](app/src/main/assets/gallery/north.gif)和[山间列车](app/src/main/assets/trial/rail.mp4)。
+前者重复移动 120 次，后者检查动图、横向海报、播放返回和切回自动排列。脚本仅操作测试界面。测试用户媒体验收时可用[示例照片](app/src/main/res/drawable-nodpi/wall_alpine.webp)、[极光动图](app/src/main/assets/gallery/north.gif)和[山间列车](app/src/main/assets/trial/rail.mp4)。
 
 本地 HLS 压测请在一个终端运行 `python scripts/live_lab.py`，另一个终端运行 `adb -s emulator-5554 reverse tcp:19821 tcp:19821`。在模拟器中仅导入 `http://127.0.0.1:19821/playlist.m3u`，播放一台并打开「播放信息」。在电脑运行 `python scripts/soak.py --device emulator-5554 --rounds 12`，每 12 次切换记录一次台号、首帧和进程内存。测试结束后可撤销端口转发。详见[验证记录](docs/verification.md)。
 
