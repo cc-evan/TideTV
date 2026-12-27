@@ -34,8 +34,12 @@ PATTERNS = {
     "signed-url": rb"(?i)[?&](?:token|t|key|access_token|secret|signature|sign|auth|auth_key)=[a-z0-9+._~%/-]{16,}",
     "home-directory": rb"(?i)(?:[a-z]:[\\/]+users[\\/]+|/(?:users|home)/)[a-z0-9_.-]{2,}[\\/]",
     "private-address": rb"(?<![\d.])(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}(?![\d.])",
-    "stream-url": rb"(?i)\b(?:https?|rtsp)://(?!localhost\b|127\.0\.0\.1\b|(?:[a-z0-9.-]+\.)?(?:example\.(?:com|net|org)|invalid|test)\b)[a-z0-9.-]+(?::\d+)?/[^\s\"'<>]{1,1024}\.(?:m3u8?|flv|ts)\b",
-    "email": rb"(?i)\b[a-z0-9._%+-]{1,64}@(?!users\.noreply\.github\.com\b|noreply\.github\.com\b|example\.(?:com|net|org)\b)[a-z0-9.-]{1,190}\.[a-z]{2,63}\b",
+    "stream-url": (rb"(?i)\b(?:https?|rtsp)://"
+                   rb"(?!(?:localhost|127\.0\.0\.1|(?:[a-z0-9.-]+\.)?(?:example\.(?:com|net|org)|invalid|test))\.?(?=[:/]))"
+                   rb"[a-z0-9.-]+(?::\d+)?/[^\s\"'<>]{1,1024}\.(?:m3u8?|flv|ts)\b"),
+    "email": (rb"(?i)\b[a-z0-9._%+-]{1,64}@"
+              rb"(?!(?:users\.noreply\.github\.com|noreply\.github\.com|example\.(?:com|net|org))\b(?!\.[a-z0-9-]))"
+              rb"[a-z0-9.-]{1,190}\.[a-z]{2,63}\b"),
 }
 RULES = [(label, re.compile(expr)) for label, expr in PATTERNS.items()]
 
@@ -56,6 +60,7 @@ class Review:
 
     def path(self, title, name):
         norm = name.replace("\\", "/")
+        self.scan(title, "entry-name", norm.encode("utf-8", "replace"))
         if BLOCKED.search(norm):
             self.flag(title, "private-file")
         if (re.match(r"^(?:[A-Za-z]:|/)", norm) or
@@ -79,7 +84,8 @@ class Review:
                     if z.comment:
                         self.scan(title, name, z.comment)
                     for info in z.infolist():
-                        self.path(title, info.filename)
+                        child = title + "!" + info.filename
+                        self.path(child, info.filename)
                         if info.comment:
                             self.scan(title, name, info.comment)
                         if info.external_attr >> 28 == 10:
@@ -87,7 +93,6 @@ class Review:
                             continue
                         if info.is_dir():
                             continue
-                        child = title + "!" + info.filename
                         self.budget -= info.file_size
                         if info.file_size > MAX_MEMBER or self.budget < 0 or info.flag_bits & 1:
                             self.flag(child, "unreviewed-archive-member")
@@ -141,7 +146,6 @@ class Review:
             mode, sha, stage = props.split()
             name = path.decode("utf8", "replace")
             self.path(name, name)
-            self.scan(name, name, path)
             if stage != b"0" or mode not in (b"100644", b"100755"):
                 self.flag(name, "unreviewed-git-entry")
                 continue
@@ -167,6 +171,21 @@ class Review:
                 data = proc.stdout.read(size)
                 if len(data) != size or proc.stdout.read(1) != b"\n":
                     raise RuntimeError("truncated Git object")
+                if header[1] == b"tree":
+                    # A blob may be reused or renamed. Check each historical name
+                    # even when rev-list emits only one path for the blob itself.
+                    offset = 0
+                    while offset < len(data):
+                        end = data.index(b"\0", offset)
+                        mode, child = data[offset:end].split(b" ", 1)
+                        label = child.decode("utf-8", "replace")
+                        identity = sha.decode() + ":" + label
+                        self.path(identity, label)
+                        if mode not in (b"40000", b"100644", b"100755"):
+                            self.flag(identity, "unreviewed-git-entry")
+                        offset = end + 1 + len(sha) // 2
+                    if offset != len(data):
+                        raise RuntimeError("truncated Git tree")
                 if header[1] in (b"commit", b"tag"):
                     headers = data.partition(b"\n\n")[0]
                     identities = re.findall(rb"(?m)^(?:author|committer|tagger) .*? <([^<>]*)> ", headers)
