@@ -6,6 +6,9 @@ import java.net.Socket
 import java.net.SocketException
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.ExecutorCompletionService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -100,23 +103,41 @@ class SourceWebServerTest {
     }
 
     @Test fun stoppingWhileReadingInterruptsTheUploadAndPreventsLateCallbacks() {
-        Socket(host, server.port).use { client ->
-            client.soTimeout = 3_000
-            val partial = "POST /add?$query HTTP/1.1\r\nContent-Type: application/x-www-form-urlencoded\r\n" +
-                "Content-Length: 1000\r\n\r\nurl=http://tv.test"
-            client.getOutputStream().write(partial.toByteArray())
-            // 等待第一条请求开始读取正文。另一个提交不能同时进入。
-            assertTrue((1..12).any { post("x").startsWith("HTTP/1.1 409 ") })
-            stop()
-            start()
-            try {
-                assertEquals(-1, client.getInputStream().read())
-            } catch (_: SocketException) {
-                // 不同系统可能关闭连接或将其重置。
+        // 两个客户端都只上传部分正文。无论哪边先取得名额，另一边都必须收到 409。
+        // 用第一个完成的响应同步，避免探测请求先占用名额导致测试误报。
+        val workers = Executors.newFixedThreadPool(2)
+        val replies = ExecutorCompletionService<String>(workers)
+        try {
+            Socket(host, server.port).use { first ->
+                Socket(host, server.port).use { second ->
+                    val partial = "POST /add?$query HTTP/1.1\r\n" +
+                        "Content-Type: application/x-www-form-urlencoded\r\n" +
+                        "Content-Length: 1000\r\n\r\nurl=http://tv.test"
+                    for (client in listOf(first, second)) {
+                        client.soTimeout = 7_000
+                        client.getOutputStream().write(partial.toByteArray())
+                        replies.submit {
+                            try {
+                                client.getInputStream().bufferedReader().readText()
+                            } catch (_: SocketException) {
+                                // 关闭未完成的上传时，系统可能返回 EOF 或重置连接。
+                                ""
+                            }
+                        }
+                    }
+                    val conflict = checkNotNull(replies.poll(3, TimeUnit.SECONDS))
+                    assertTrue(conflict.get().startsWith("HTTP/1.1 409 "))
+                    stop()
+                    start()
+                    val interrupted = checkNotNull(replies.poll(3, TimeUnit.SECONDS))
+                    assertEquals("", interrupted.get())
+                    assertTrue(received.isEmpty())
+                    post("url=https://tv.test/new").hasCode(200)
+                    assertEquals("https://tv.test/new", received.single()[1])
+                }
             }
-            assertTrue(received.isEmpty())
-            post("url=https://tv.test/new").hasCode(200)
-            assertEquals("https://tv.test/new", received.single()[1])
+        } finally {
+            workers.shutdownNow()
         }
     }
 
