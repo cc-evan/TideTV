@@ -1,3 +1,4 @@
+// TideTV 修改版，2026-12-27。基于 Aaron Huang 的 Bolt IPTV v1.0.1。
 package io.opentv.live.ui
 
 import android.content.Context
@@ -90,7 +91,7 @@ object LogoLoader {
             connectTimeout = 8000
             readTimeout = 10000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 9) FreeTV/1.0")
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 9) TideTV/1.1")
         }
         try {
             conn.inputStream.use { stream ->
@@ -121,9 +122,9 @@ object LogoLoader {
         if (bytes.isEmpty()) return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        if (bounds.outWidth <= 0) return null
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         var sample = 1
-        while (bounds.outWidth / (sample * 2) >= MAX_WIDTH) sample *= 2
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > MAX_WIDTH) sample *= 2
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
         return runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) }.getOrNull()
     }

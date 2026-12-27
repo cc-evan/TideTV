@@ -1,165 +1,219 @@
+// TideTV 2026-12-27：兼容 TXT 分组、相对路径、HLS 直播清单，改进频道去重与标识。
 package io.opentv.live.data
 
+import java.net.URL
+import java.security.MessageDigest
 import java.util.Locale
 
-/**
- * m3u / m3u8 / txt 播放列表解析。
- * 支持 #EXTINF 属性（tvg-id / tvg-name / tvg-logo / group-title）以及 "频道名,地址" 的 txt 格式。
- */
+/** M3U 与「频道名,地址」TXT。基地址使用订阅重定向后的地址。 */
 object M3uParser {
-
+    const val GROUP_4K = "4K专区"
+    internal const val MAX_CHANNELS = 50000
     data class Result(val channels: List<Channel>, val epgUrl: String?)
 
-    /** 一次扫描同时支持带引号与无引号属性；引号内的逗号/等号不会误判 */
-    private val attrRegex = Regex("""([A-Za-z0-9_-]+)\s*=\s*(?:"([^"]*)"|([^\s,"]+))""")
-    private val sdRegex = Regex("""(?:^|[^A-Z0-9])(SD|480[PI]|576[PI])(?:$|[^A-Z0-9])""")
+    private val attrRegex = Regex("""([A-Za-z0-9_-]{1,64})\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s,"']+))""")
+    private val schemes = listOf("http://", "https://", "rtp://", "rtsp://", "udp://", "rtmp://", "rtmps://", "file://")
+    // 只有 # 后跟完整流协议才是新线路。普通 URL 的片段与查询参数保持原样。
+    private val routeBreak = Regex("""#\s*(?=(?:https?|rtsp)://)""", RegexOption.IGNORE_CASE)
+    private const val HEX = "0123456789abcdef"
 
-    fun parse(raw: String, sourceId: String): Result {
-        val text = raw.removePrefix("\uFEFF")
-        val channels = ArrayList<Channel>()
-        val seen = HashSet<String>()
-        var epgUrl: String? = null
-        var pending: Pending? = null
-
+    /** 轻量预检，避免把网页、空文件或只有分片的本地 HLS 清单保存为播放源。 */
+    fun hasPlayableLink(text: String): Boolean {
+        var found = false
         for (rawLine in text.lineSequence()) {
-            val line = rawLine.trim()
-            if (line.isEmpty()) continue
+            val line = rawLine.trim().removePrefix("\uFEFF")
+            if (line.startsWith("#EXT-X-TARGETDURATION:", true) ||
+                line.startsWith("#EXT-X-STREAM-INF:", true)) return false
+            if (found || line.startsWith("#") || line.isEmpty() || line.length > 16384) continue
+            val link = if (isUrl(line)) line else {
+                val split = line.indexOfAny(charArrayOf(',', '，'))
+                if (split <= 0) continue
+                line.substring(split + 1).trim()
+            }
+            found = routeBreak.split(link).any { SourceBatch.isMediaUrl(it.trim()) }
+        }
+        return found
+    }
 
+    fun parse(
+        raw: String,
+        sourceId: String,
+        baseUrl: String? = null,
+        sourceName: String = "",
+        directUrl: String? = baseUrl
+    ): Result {
+        val base = baseUrl?.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
+            ?.let { runCatching { URL(it) }.getOrNull() }
+        val channels = ArrayList<Channel>()
+        val seen = HashSet<Pair<String, String>>()
+        val digest = MessageDigest.getInstance("SHA-256")
+        var epgUrl: String? = null
+        var directHls = false
+        var pending: Pending? = null
+        var group = ""
+
+        fun add(info: Pending, link: String, unnamed: Boolean = false) {
+            val name = info.name.trim().trimEnd(',').trim()
+            if (name.isEmpty()) return
+            val links = if ('#' in link) routeBreak.split(link) else listOf(link)
+            val url = resolve(base, links.first().trim())
+            if (!isUrl(url)) return
+            val backups = if (links.size == 1) emptyList() else links.asSequence().drop(1)
+                .map { it.trim() }.filter { it != url && isUrl(it) }
+                .distinct().take(Channel.MAX_BACKUPS).toList()
+            if (!seen.add((if (unnamed) "" else name) to url)) return
+            if (channels.size >= MAX_CHANNELS) throw PlaylistException("单个播放源超过 5 万个频道")
+            channels.add(Channel(
+                id = if (unnamed) channelId(sourceId, "", url, digest) else "",
+                name = name, tvgId = info.tvgId, sourceId = sourceId, url = url,
+                logo = resolve(base, info.logo), group = normalizeGroup(info.group.ifBlank { group }, name),
+                backups = backups, userAgent = info.userAgent, referer = info.referer
+            ))
+        }
+
+        for (rawLine in raw.lineSequence()) {
+            val line = rawLine.removePrefix("\uFEFF").trim()
+            if (line.isEmpty() || line.length > 16 * 1024) continue
             when {
-                line.startsWith("#EXTM3U", ignoreCase = true) -> {
+                line.startsWith("#EXTM3U", true) -> {
                     val attrs = parseAttrs(line)
-                    epgUrl = attrs["url-tvg"] ?: attrs["x-tvg-url"] ?: attrs["tvg-url"]
+                    val guide = (attrs["url-tvg"] ?: attrs["x-tvg-url"] ?: attrs["tvg-url"])
+                        ?.substringBefore(',')?.trim().orEmpty()
+                    if (guide.isNotEmpty()) {
+                        epgUrl = resolve(base, guide).takeIf { SourceWebServer.isHttpUrl(it) }
+                    }
                 }
-
-                line.startsWith("#EXTINF", ignoreCase = true) -> {
-                    pending = parseExtInf(line)
+                line.startsWith("#EXT-X-TARGETDURATION:", true) ||
+                    line.startsWith("#EXT-X-STREAM-INF:", true) -> {
+                    // HLS 媒体分片/自适应码率变体不是频道，交给播放器处理整份清单。
+                    channels.clear()
+                    seen.clear()
+                    directHls = true
+                    if (base != null) add(Pending(sourceName.ifBlank { "直播" }), directUrl ?: base.toString())
+                    break
                 }
-
-                line.startsWith("#") -> {
-                    // 其它标签（#EXTVLCOPT 等）忽略
+                line.startsWith("#EXTINF:", true) -> pending = parseExtInf(line)
+                line.startsWith("#EXTVLCOPT:", true) -> {
+                    val item = pending ?: continue
+                    val option = line.substringAfter(':').substringBefore('=').trim().lowercase(Locale.ROOT)
+                    val value = line.substringAfter('=', "").trim()
+                    if (value.isEmpty() || value.length > 1024 || value.any { it.isISOControl() }) continue
+                    pending = when (option) {
+                        "http-user-agent" -> item.copy(userAgent = value)
+                        "http-referrer", "http-referer" ->
+                            if (SourceWebServer.isHttpUrl(value)) item.copy(referer = value) else item
+                        else -> item
+                    }
                 }
-
-                else -> {
+                line.startsWith("#EXTGRP:", true) -> {
+                    val value = line.substringAfter(':').trim()
                     val info = pending
-                    if (info != null) {
-                        pending = null
-                        addChannel(channels, seen, info, line, sourceId)
-                    } else {
-                        // txt 格式：频道名,地址（允许后面跟多个地址，取第一个）
-                        val comma = line.indexOf(',')
-                        if (comma in 1 until line.length - 1) {
-                            val name = line.substring(0, comma).trim()
-                            val link = line.substring(comma + 1).trim().substringBefore('#').trim()
-                            if (isUrl(link)) {
-                                addChannel(channels, seen, Pending(name, "", name, "", ""), link, sourceId)
-                            }
-                        } else if (isUrl(line)) {
-                            addChannel(channels, seen, Pending("频道 ${channels.size + 1}", "", "", "", ""), line, sourceId)
-                        }
+                    if (info == null) group = value else pending = info.copy(group = value)
+                }
+                line.startsWith("#") -> continue
+                pending != null -> {
+                    add(pending, line)
+                    pending = null
+                }
+                isUrl(line) -> add(Pending("频道 " + (channels.size + 1)), line, unnamed = true)
+                else -> {
+                    val comma = line.indexOfAny(charArrayOf(',', '，'))
+                    if (comma <= 0) continue
+                    val name = line.substring(0, comma).trim()
+                    val link = line.substring(comma + 1).trim()
+                    if (link.equals("#genre#", true)) group = name
+                    else if (isUrl(link.substringBefore('#').trim())) {
+                        add(Pending(name), link)
                     }
                 }
             }
         }
-
-        return Result(channels, epgUrl?.takeIf { it.isNotBlank() })
-    }
-
-    private fun addChannel(
-        out: MutableList<Channel>,
-        seen: MutableSet<String>,
-        pending: Pending,
-        url: String,
-        sourceId: String
-    ) {
-        val name = cleanName(if (pending.name.isNotBlank()) pending.name else pending.tvgName)
-        if (name.isBlank() || !isUrl(url)) return
-        val key = name + "|" + url
-        if (!seen.add(key)) return
-
-        val group = normalizeGroup(pending.group, name)
-        val id = channelId(sourceId, name, url)
-        out.add(
-            Channel(
-                id = id,
-                name = name,
-                tvgId = pending.tvgId,
-                logo = pending.logo,
-                group = group,
-                url = url,
-                sourceId = sourceId
-            )
-        )
+        // 先去重再计算身份。唯一 tvg-id 优先，其次是唯一台名；只有同名多线路才依赖地址。
+        // 这样订阅换签、CDN 切换或频道重排时，单线路的收藏、上次播放和焦点都能保留。
+        val ids = channels.groupingBy { it.tvgId }.eachCount()
+        val names = channels.groupingBy { it.name }.eachCount()
+        for (i in channels.indices) {
+            val channel = channels[i]
+            if (channel.id.isNotEmpty()) continue
+            val id = when {
+                channel.tvgId.isNotBlank() && ids[channel.tvgId] == 1 ->
+                    channelId(sourceId, "tvg:" + channel.tvgId, "", digest)
+                names[channel.name] == 1 -> channelId(sourceId, "name:" + channel.name, "", digest)
+                else -> channelId(sourceId, channel.name, channel.url, digest)
+            }
+            channels[i] = channel.copy(id = id, isHls = directHls || channel.isHls)
+        }
+        return Result(channels, epgUrl)
     }
 
     private fun parseExtInf(line: String): Pending {
-        val attrs = parseAttrs(line)
-        // 频道名在第一个「引号外」的逗号之后：属性值里可能自带逗号（如 group-title="电影,电视剧"）
-        val name = nameAfterComma(line)
+        // 属性值可能带逗号或等号；标题里的「=」不应被当成新的属性。
+        var quote: Char? = null
+        var comma = line.length
+        for ((i, ch) in line.withIndex()) {
+            if (quote != null) {
+                if (quote == ch) quote = null
+            } else if (ch == '"' || ch == '\'') {
+                quote = ch
+            } else if (ch == ',') {
+                comma = i
+                break
+            }
+        }
+        val attrs = parseAttrs(line.substring(0, comma))
+        val title = if (comma < line.length) line.substring(comma + 1).trim() else ""
         return Pending(
-            name = name,
+            name = title.ifBlank { attrs["tvg-name"].orEmpty() },
             tvgId = attrs["tvg-id"].orEmpty(),
-            tvgName = attrs["tvg-name"].orEmpty(),
             logo = attrs["tvg-logo"].orEmpty().ifBlank { attrs["logo"].orEmpty() },
             group = attrs["group-title"].orEmpty()
         )
     }
 
-    /** 跳过引号内的逗号，返回第一个引号外逗号之后的文本 */
-    private fun nameAfterComma(line: String): String {
-        var inQuote = false
-        for (i in line.indices) {
-            when (line[i]) {
-                '"' -> inQuote = !inQuote
-                ',' -> if (!inQuote) return line.substring(i + 1).trim()
-            }
-        }
-        return ""
-    }
-
     private fun parseAttrs(line: String): Map<String, String> {
         val map = HashMap<String, String>()
-        for (m in attrRegex.findAll(line)) {
-            val value = m.groupValues[2].ifEmpty { m.groupValues[3] }.trim()
-            map[m.groupValues[1].lowercase(Locale.ROOT)] = value
+        for (match in attrRegex.findAll(line)) {
+            val value = match.groups[2] ?: match.groups[3] ?: match.groups[4] ?: continue
+            map[match.groupValues[1].lowercase(Locale.ROOT)] = value.value.trim()
         }
         return map
     }
 
-    private fun cleanName(name: String): String = name.trim().trimEnd(',').trim()
-
-    /** 4K 频道统一归到「4K专区」，保证 4K 单独一组 */
     private fun normalizeGroup(group: String, name: String): String {
-        val g = group.trim()
-        val is4k = name.contains("4K", ignoreCase = true) || name.contains("UHD", ignoreCase = true)
-        if (is4k && g != GROUP_4K) return GROUP_4K
-        if (g.isBlank()) return Channel.DEFAULT_GROUP
-        return g
+        if (name.contains("4K", true) || name.contains("UHD", true)) return GROUP_4K
+        return group.trim().ifBlank { Channel.DEFAULT_GROUP }
     }
 
-    private fun isUrl(v: String): Boolean {
-        val s = v.trim()
-        if (s.isEmpty() || s.contains(' ')) return false
-        return s.startsWith("http://", true) ||
-            s.startsWith("https://", true) ||
-            s.startsWith("rtp://", true) ||
-            s.startsWith("rtsp://", true) ||
-            s.startsWith("udp://", true) ||
-            s.startsWith("rtmp://", true) ||
-            s.startsWith("rtmp", true) && s.contains("://") ||
-            s.startsWith("/") ||
-            s.startsWith("file://", true)
+    private fun resolve(base: URL?, value: String): String {
+        if (base == null || value.isBlank() || value.contains("://")) return value
+        return runCatching { URL(base, value).toString() }.getOrDefault("")
     }
+
+    private fun isUrl(value: String): Boolean =
+        (value.startsWith("/") || schemes.any { value.startsWith(it, true) && value.length > it.length }) &&
+            value.none { it.isWhitespace() || it.isISOControl() }
 
     fun channelId(sourceId: String, name: String, url: String): String =
-        Integer.toHexString((sourceId + "|" + name + "|" + url).hashCode())
+        channelId(sourceId, name, url, MessageDigest.getInstance("SHA-256"))
 
-    const val GROUP_4K = "4K专区"
+    private fun channelId(sourceId: String, name: String, url: String, digest: MessageDigest): String {
+        // 与 32 位 String.hashCode 不同，较大的频道表也不易把两个频道误认为同一项。
+        val bytes = digest.digest((sourceId + "\u0000" + name + "\u0000" + url).toByteArray())
+        return buildString(32) {
+            for (i in 0 until 16) {
+                val b = bytes[i].toInt()
+                append(HEX[(b ushr 4) and 15])
+                append(HEX[b and 15])
+            }
+        }
+    }
 
     private data class Pending(
         val name: String,
-        val tvgId: String,
-        val tvgName: String,
-        val logo: String,
-        val group: String
+        val tvgId: String = "",
+        val logo: String = "",
+        val group: String = "",
+        val userAgent: String = "",
+        val referer: String = ""
     )
 }

@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>潮汐 TV · 发送到电视</title>
+<style>
+:root{color-scheme:light dark;--bg:#f2f2f7;--surface:#fff;--ink:#151517;--muted:#55555d;--line:#dadade;--error:#a02222;--inset:#ebebf1}
+@media(prefers-color-scheme:dark){:root{--bg:#08080a;--surface:#1d1d21;--ink:#fafafb;--muted:#bdbdc5;--line:#414146;--error:#ff989b;--inset:#303035}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+main{max-width:560px;margin:auto;padding:24px 20px 42px}header{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:650}
+h1{margin:29px 0 7px;line-height:1.2;font-size:30px;letter-spacing:-.7px}p{margin:0 0 18px;color:var(--muted);font-size:14px}
+section{border-radius:25px;padding:19px;background:var(--surface);margin:20px 0 12px}
+label{display:flex;position:relative;align-items:center;justify-content:center;flex-direction:column;gap:8px;min-height:148px;border-radius:16px;background:var(--inset);cursor:pointer;overflow:hidden}
+label:focus-within,button:focus-visible{outline:3px solid #548dff;outline-offset:2px}#choose{padding:10px 14px;font-weight:600;text-align:center}
+#file{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+#view,#movie{width:100%;max-height:36vh;object-fit:contain}#fileInfo,#limits{color:var(--muted);font-size:13px;margin:12px 1px;overflow-wrap:anywhere}
+button{display:block;width:100%;border:none;border-radius:36px;padding:14px 10px;background:var(--ink);color:var(--bg);line-height:1.4;font-family:inherit;font-weight:650;font-size:16px}
+button:disabled{opacity:.42}small{color:var(--muted);display:block;padding:0 5px;line-height:1.65}
+#issue{color:var(--error);overflow-wrap:anywhere;margin:7px 0}#issue:empty{margin:0}
+progress{accent-color:var(--ink);width:100%}#done svg{margin:8px 0 12px}#done h1{margin-top:8px}
+[hidden]{display:none!important}@media(max-width:355px){main,section{padding:16px}h1{font-size:26px}}
+#count{display:flex;align-items:center;gap:8px;margin:-6px 0 13px;font-size:13px;color:var(--muted)}
+#count:before{content:"";display:block;width:6px;height:6px;background:#49bc88;border-radius:50%}
+#queue{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin:12px 0}
+#queue button{background:var(--inset);color:var(--muted);padding:0;border-radius:9px;position:relative;aspect-ratio:1;overflow:hidden;border:2px solid transparent;line-height:1;font-size:12px}
+#queue button[aria-pressed=true]{border-color:var(--ink);color:var(--ink)}
+#queue img{width:100%;height:100%;object-fit:cover}
+#queue span{position:absolute;left:0;bottom:0;padding:2px 5px;background:#111b;color:white;font-size:10px;border-top-right-radius:5px}
+#info{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#remove{width:auto;padding:6px;background:transparent;color:var(--error);font-size:13px;flex-shrink:0}
+#form:has(#queue:not([hidden])) #limits{font-size:12px}
+#form:has(#queue:not([hidden])) #view,#form:has(#queue:not([hidden])) #movie{max-height:27vh}
+#send{min-height:48px}#bar{width:100%;margin:8px auto}
+</style></head>
+<body><main>
+<header><svg aria-hidden="true" width="32" height="32" viewBox="0 0 32 32" fill="currentColor"><path fill-rule="evenodd" d="M1 20C7 20 11 7 20 7C24 7 28 9 31 13C22 11 20 25 10 25C6 25 3 23 1 20ZM13 10L22 16L13 22Z"/></svg>潮汐 TV</header>
+<div id="form"><h1>发送到电视</h1>
+<p>可多选照片、动图和短片，在电视上预览并确认。</p>
+<section>
+<div id="count"></div>
+<label><svg id="icon" width="44" height="44" viewBox="0 0 40 40" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="34" height="28" rx="6"/><circle cx="13" cy="15" r="3"/><path d="M4 29l9-7 6 5 8-10 10 9"/></svg>
+<strong id="unsupported" style="padding:12px 16px 0;text-align:center;font-size:14px" hidden></strong>
+<video id="movie" muted playsinline loop autoplay hidden></video><img id="view" hidden alt="待发送的图片"><span id="choose">选择照片或视频</span>
+<input type="file" multiple id="file" aria-label="选择照片或视频" accept="image/jpeg,image/png,image/gif,image/webp,image/avif,image/heic,image/heif,.heic,.heif,.avif,video/mp4"></label>
+<div id="queue" hidden aria-label="已选文件"></div>
+<div id="info"><div id="fileInfo" aria-live="polite"></div><button id="remove" type="button" hidden>移除</button></div>
+<div id="limits">JPG、PNG、GIF 或 WebP，最大 12 MB。动态 WebP 需 Android 9 以上。<br>H.264 MP4 短片最长 30 秒、最大 24 MB，最高 1080p、30 帧/秒。导入后移除声音。</div>
+<div id="issue" role="alert"></div><progress id="bar" value="0" max="100" hidden></progress>
+<button type="button" id="send" disabled>发送到电视</button>
+</section>
+<small>请在可信的同一局域网使用。文件直接发送到电视，保存在应用内。请保持扫码窗口开启。每次最多 6 项、合计 24 MB，提交后二维码失效。</small>
+</div>
+<section id="done" hidden tabindex="-1"><svg width="42" height="42" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="20" cy="20" r="17"/><path d="M12 20l5 5 10-11"/></svg>
+<h1>文件已送达</h1><p>请在电视上左右预览，按确认键应用。选择「全屏欣赏」后，按上键可开启轮播。再次上传需重新扫码。</p></section>
+<noscript>请使用支持 JavaScript 的手机浏览器。</noscript>
+</main>
+<script>
+const byId=id=>document.getElementById(id)
+const file=byId('file'),photo=byId('view'),action=byId('send'),bar=byId('bar'),issue=byId('issue')
+const video=byId('movie')
+const count=byId('count'),remove=byId('remove'),queue=byId('queue')
+const free=TV_AVAILABLE,space=TV_CAPACITY,limit=Math.min(free,TV_BATCH),android=TV_ANDROID
+const mb=bytes=>(bytes/1048576).toFixed(2)+' MB'
+let items=[],current=0,version=0,working=false
+function capacity(){
+ count.textContent='相册剩余 '+free+' 项 · '+mb(space)+'　每次可选 '+limit+' 项'
+}
+capacity()
+function hidePreview(){
+ byId('unsupported').hidden=true
+ video.pause();video.hidden=true;video.removeAttribute('src');video.load()
+ photo.hidden=true;photo.removeAttribute('src')
+}
+function clear(){
+ ++version;hidePreview()
+ for(const it of items)URL.revokeObjectURL(it.url)
+ items=[];queue.textContent='';queue.hidden=true;remove.hidden=true;file.value=''
+ byId('icon').style.display='';byId('choose').textContent='选择照片或视频'
+ byId('fileInfo').textContent='';issue.textContent='';action.disabled=true
+ action.textContent='发送到电视';capacity()
+}
+function fail(text){clear();issue.textContent=text}
+function isVideo(f){return f.type==='video/mp4'||/\.mp4$/i.test(f.name)}
+function metadata(it){
+ return new Promise((resolve,reject)=>{
+   const m=it.movie?document.createElement('video'):new Image()
+   const finish=err=>{
+     clearTimeout(timer);m.onerror=m.onload=m.onloadedmetadata=null
+     m.removeAttribute('src')
+     if(it.movie)m.load()
+     if(err)reject(new Error(err));else resolve()
+   }
+   const timer=setTimeout(()=>finish('读取超时，请选择较小的文件。'),9000)
+   m.onerror=()=>{
+     if(it.kind){it.passThrough=true;it.info=it.kind;finish();return}
+     finish(it.movie?'无法预览短片，请选择 H.264 MP4。':'无法预览图片，请另存为 JPG 后重试。')
+   }
+   if(it.movie){
+     m.preload='metadata';m.playsInline=true;m.muted=true
+     m.onloadedmetadata=()=>{
+       const w=m.videoWidth,h=m.videoHeight,t=m.duration
+       if(!w||!h||!isFinite(t)||t<=0||t>30.01||Math.max(w,h)>1920||w*h>2073600)
+          return finish('请使用 30 秒以内、最高 1080p 的 H.264 MP4。')
+       it.info=w+' × '+h+' · '+t.toFixed(1)+' 秒';finish()
+     }
+   }else{
+     m.onload=()=>{
+       const w=m.naturalWidth,h=m.naturalHeight
+       if(!w||!h||w*h>40000000||w>16384||h>16384)return finish('图片过大，请缩小到 4000 万像素以内。')
+       it.info=w+' × '+h;finish()
+     }
+   }
+   m.src=it.url
+ })
+}
+function select(i){
+ if(working||!items[i])return
+ current=i;hidePreview()
+ const it=items[i]
+ const view=it.movie?video:photo
+ if(it.passThrough){
+    const note=byId('unsupported');note.hidden=false
+    note.textContent=it.kind+' 存储格式 · 手机浏览器无法预览，发送后由电视尝试解码。'
+ }else{view.src=it.url;view.hidden=false}
+ if(it.movie){video.muted=true;video.play().catch(()=>{})}
+ byId('icon').style.display='none';byId('choose').textContent='重新选择'
+ const many=items.length>1
+ byId('fileInfo').textContent=(many?(i+1)+' / '+items.length+'　':'')+it.info+' · '+mb(it.f.size)
+ remove.hidden=false;queue.hidden=!many
+ for(const [n,el] of Array.from(queue.children).entries())el.setAttribute('aria-pressed',String(n===i))
+ action.disabled=false
+ action.textContent=many?'发送 '+items.length+' 项到电视':'发送到电视'
+ count.textContent=many?'已选 '+items.length+' 项 · '+mb(items.reduce((n,i)=>n+i.f.size,0))+'　点缩略图预览':'相册剩余 '+free+' 项 · '+mb(space)
+}
+function show(i){
+ queue.textContent=''
+ if(items.length>1)items.forEach((it,n)=>{
+   const b=document.createElement('button')
+   b.type='button';b.setAttribute('aria-label','预览第 '+(n+1)+' 项')
+   if(it.movie||it.passThrough)b.textContent=it.kind||'MP4'
+   else{
+     const thumb=new Image();thumb.src=it.url;thumb.alt='';b.append(thumb)
+   }
+   const badge=document.createElement('span');badge.textContent=n+1;b.append(badge)
+   b.onclick=()=>select(n)
+   queue.append(b)
+ })
+ select(i)
+}
+remove.onclick=()=>{
+ if(working)return
+ issue.textContent=''
+ if(items.length<2)return clear()
+ URL.revokeObjectURL(items.splice(current,1)[0].url)
+ show(Math.min(current,items.length-1))
+}
+file.onchange=async()=>{
+ const files=Array.from(file.files)
+ if(!files.length)return
+ clear()
+ const id=version
+ if(files.length>limit)return fail('本次最多可选 '+limit+' 项，请减少选择。')
+ const sum=files.reduce((n,f)=>n+f.size,0)
+ if(sum>24*1048576||sum>space)return fail('所选文件合计超过 '+mb(Math.min(space,24*1048576))+'，请减少选择。')
+ for(const [n,f] of files.entries()){
+   const pos=files.length>1?'第 '+(n+1)+' 项 · ':''
+   const movie=isVideo(f)
+   const kind=/\.(heic|heif)$/i.test(f.name)||/^image\/(heic|heif)$/i.test(f.type)?'HEIC':
+     /\.avif$/i.test(f.name)||f.type==='image/avif'?'AVIF':''
+   if((kind==='HEIC'&&android<28)||(kind==='AVIF'&&android<31))return fail(pos+'此电视不支持 '+kind+'，请另存为 JPG。')
+   if(!kind&&!movie&&!/^image\/(jpe?g|png|gif|webp)$/i.test(f.type)&&!/\.(jpe?g|png|gif|webp)$/i.test(f.name))
+     return fail(pos+'请选择 JPG、PNG、GIF、WebP 或 MP4。手机照片可先另存为 JPG。')
+   if(f.size>(movie?24:12)*1048576||!f.size)return fail(pos+'文件为空或超过大小限制，请重新选择。')
+   byId('choose').textContent='正在读取 '+(n+1)+' / '+files.length
+   const it={f,movie,kind,url:URL.createObjectURL(f)}
+   items.push(it)
+   try{await metadata(it)}catch(e){if(version===id)fail(pos+e.message);return}
+   if(version!==id)return
+ }
+ show(0)
+}
+if(android<28)byId('limits').firstChild.textContent='JPG、PNG、GIF 或静态 WebP，最大 12 MB。此电视请使用 GIF 动图。'
+if(android>=28)byId('limits').firstChild.textContent='图片每张 12 MB 以内，支持 JPG、PNG、GIF 和 WebP。'+(android>=31?'HEIC 和 AVIF':'HEIC')+' 视电视解码能力而定。'
+function enabled(allow){
+ working=!allow;file.disabled=remove.disabled=!allow
+ for(const tile of queue.children)tile.disabled=!allow
+}
+function retry(message){
+ bar.hidden=true;enabled(true);action.disabled=!items.length
+ action.textContent='重新发送';issue.textContent=message
+}
+action.onclick=()=>{
+ if(!items.length||action.disabled)return
+ action.disabled=true;enabled(false);issue.textContent=''
+ const req=new XMLHttpRequest()
+ req.open('POST','/picture?t=QR_TOKEN');req.timeout=80000
+ req.setRequestHeader('Content-Type','application/octet-stream')
+ if(items.length>1)req.setRequestHeader('X-Tide-Sizes',items.map(it=>it.f.size).join(','))
+ action.textContent='正在发送…';bar.value=0;bar.hidden=false
+ req.upload.onprogress=e=>{if(e.lengthComputable)bar.value=100*e.loaded/e.total}
+ req.upload.onload=()=>{action.textContent='电视正在检查文件…'}
+ req.onload=()=>{
+  if(req.status===200){
+    const total=items.length
+    clear();file.value='';byId('form').hidden=true;byId('done').hidden=false
+    if(total>1)byId('done').querySelector('h1').textContent=total+' 项已送达'
+    byId('done').focus()
+  }else{
+    const p=new DOMParser().parseFromString(req.responseText,'text/html').querySelector('p')
+    retry(p?p.textContent:'未能上传，请返回电视重新扫码。')
+  }
+ }
+ req.onerror=req.ontimeout=()=>retry('连接中断。请检查电视是否已收到文件，如未收到请重新扫码。')
+ req.send(new Blob(items.map(it=>it.f),{type:'application/octet-stream'}))
+}
+</script></body></html>

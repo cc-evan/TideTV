@@ -3,19 +3,20 @@
     <item android:state_focused="true">
         <shape android:shape="rectangle">
             <solid android:color="@color/accent" />
-            <corners android:radius="10dp" />
+            <corners android:radius="22dp" />
         </shape>
     </item>
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
-            <solid android:color="#DCE4EF" />
-            <corners android:radius="10dp" />
+            <solid android:color="@color/tint" />
+            <corners android:radius="22dp" />
         </shape>
     </item>
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="#F1F4F9" />
-            <corners android:radius="10dp" />
+            <gradient android:angle="270" android:startColor="@color/glass_top" android:endColor="@color/glass_bottom" />
+            <corners android:radius="22dp" />
+            <stroke android:width="0.7dp" android:color="@color/glass_edge" />
         </shape>
     </item>
 </selector>

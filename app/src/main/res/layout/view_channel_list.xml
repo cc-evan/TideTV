@@ -6,8 +6,86 @@
     android:orientation="vertical">
 
     <LinearLayout
+        android:id="@+id/spotlight"
         android:layout_width="match_parent"
-        android:layout_height="96dp"
+        android:layout_height="104dp"
+        android:orientation="vertical"
+        android:gravity="center_vertical"
+        android:paddingStart="42dp"
+        android:paddingEnd="360dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/spotKicker"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:fontFamily="sans-serif-medium"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textSize="12sp"
+            android:textColor="@color/hero_muted" />
+
+        <TextView
+            android:id="@+id/spotName"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:fontFamily="sans-serif-medium"
+            android:textStyle="bold"
+            android:includeFontPadding="false"
+            android:letterSpacing="-0.025"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textSize="32sp"
+            android:textColor="@color/text_primary" />
+
+        <TextView
+            android:id="@+id/spotProgram"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:includeFontPadding="false"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textSize="14sp"
+            android:textColor="@color/hero_muted" />
+
+        <LinearLayout
+            android:id="@+id/spotTimeline"
+            android:layout_width="match_parent"
+            android:layout_height="22dp"
+            android:layout_marginTop="9dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+            <ProgressBar
+                android:id="@+id/spotProgress"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="137dp"
+                android:layout_height="12dp"
+                android:progressBackgroundTint="@color/hero_muted"
+                android:progressTint="@color/text_primary"
+                android:max="1000"
+                android:importantForAccessibility="no" />
+            <TextView
+                android:id="@+id/spotRemaining"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:includeFontPadding="false"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textSize="12sp"
+                android:textColor="@color/hero_muted" />
+        </LinearLayout>
+
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/heading"
+        android:layout_width="match_parent"
+        android:layout_height="76dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="40dp"
@@ -25,17 +103,17 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="全部频道"
+                android:text="@string/all_channels"
                 android:textColor="@color/text_primary"
-                android:textSize="33sp"
+                android:textSize="27sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/subtitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="共 0 个频道"
+                android:layout_marginTop="3dp"
+                android:maxLines="1" android:ellipsize="end"
                 android:textColor="@color/text_secondary"
                 android:textSize="13sp" />
         </LinearLayout>
@@ -43,7 +121,7 @@
         <TextView
             android:id="@+id/btnCategory"
             android:layout_width="wrap_content"
-            android:layout_height="44dp"
+            android:layout_height="38dp"
             android:layout_marginStart="12dp"
             android:background="@drawable/bg_button"
             android:clickable="true"
@@ -51,17 +129,16 @@
             android:focusable="true"
             android:gravity="center"
             android:maxLines="1"
-            android:maxWidth="260dp"
+            android:maxWidth="155dp"
             android:paddingStart="18dp"
             android:paddingEnd="18dp"
-            android:text="频道分类：全部频道"
             android:textColor="@color/button_label_tint"
             android:textSize="13sp" />
 
         <TextView
-            android:id="@+id/btnRandom"
+            android:id="@+id/btnSource"
             android:layout_width="wrap_content"
-            android:layout_height="44dp"
+            android:layout_height="38dp"
             android:layout_marginStart="10dp"
             android:background="@drawable/bg_button"
             android:clickable="true"
@@ -69,20 +146,46 @@
             android:gravity="center"
             android:paddingStart="18dp"
             android:paddingEnd="18dp"
-            android:text="随机播放"
+            android:text="@string/sources"
             android:textColor="@color/button_label_tint"
             android:textSize="13sp" />
 
         <ImageView
-            android:id="@+id/btnRefresh"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
+            android:id="@+id/btnArt"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
             android:layout_marginStart="10dp"
             android:background="@drawable/bg_round_button"
             android:clickable="true"
-            android:contentDescription="刷新"
+            android:contentDescription="@string/gallery_name"
             android:focusable="true"
-            android:padding="12dp"
+            android:padding="10dp"
+            android:src="@drawable/ic_art_wallpaper"
+            app:tint="@color/round_icon_tint" />
+
+        <ImageView
+            android:id="@+id/btnSearch"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:layout_marginStart="10dp"
+            android:background="@drawable/bg_round_button"
+            android:clickable="true"
+            android:contentDescription="@string/search_channel"
+            android:focusable="true"
+            android:padding="10dp"
+            android:src="@drawable/ic_search"
+            app:tint="@color/round_icon_tint" />
+
+        <ImageView
+            android:id="@+id/btnRefresh"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:layout_marginStart="10dp"
+            android:background="@drawable/bg_round_button"
+            android:clickable="true"
+            android:contentDescription="@string/refresh"
+            android:focusable="true"
+            android:padding="10dp"
             android:src="@drawable/ic_refresh"
             app:tint="@color/round_icon_tint" />
     </LinearLayout>
@@ -98,53 +201,56 @@
             android:layout_height="match_parent"
             android:clipToPadding="false"
             android:paddingStart="40dp"
-            android:paddingTop="2dp"
+            android:paddingTop="1dp"
             android:paddingEnd="40dp"
-            android:paddingBottom="24dp" />
+            android:paddingBottom="12dp" />
 
         <LinearLayout
             android:id="@+id/emptyPanel"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:gravity="center"
+            android:paddingStart="52dp"
+            android:paddingEnd="38dp"
+            android:paddingBottom="22dp"
+            android:clipToPadding="false"
+            android:clipChildren="false"
+            android:gravity="center_vertical"
             android:orientation="vertical"
             android:visibility="gone">
-
-            <TextView
-                android:id="@+id/emptyTitle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="还没有频道"
-                android:textColor="@color/text_primary"
-                android:textSize="20sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/emptyDesc"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:gravity="center"
-                android:lineSpacingExtra="5dp"
-                android:text="在顶部「播放源」里添加 M3U 订阅地址或导入本地播放列表后即可观看。"
-                android:textColor="@color/text_secondary"
-                android:textSize="13sp" />
-
-            <TextView
-                android:id="@+id/emptyAction"
-                android:layout_width="wrap_content"
-                android:layout_height="44dp"
-                android:layout_marginTop="20dp"
-                android:background="@drawable/bg_button"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:paddingStart="22dp"
-                android:paddingEnd="22dp"
-                android:text="添加播放源"
-                android:textColor="@color/button_label_tint"
-                android:textSize="14sp" />
+            <TextView android:id="@+id/emptyEyebrow" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/welcome" android:textSize="14sp" android:layout_marginBottom="9dp"
+                android:textColor="@color/hero_muted" android:fontFamily="sans-serif-medium" />
+            <TextView android:id="@+id/emptyTitle" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textColor="@color/text_primary" android:textSize="40sp" android:letterSpacing="-0.025"
+                android:textStyle="bold" android:maxLines="1" android:ellipsize="end"/>
+            <TextView android:id="@+id/emptyDesc" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:maxWidth="430dp" android:layout_marginTop="10dp" android:lineSpacingExtra="5dp"
+                android:textColor="@color/hero_muted" android:textSize="16sp" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:clipToPadding="false" android:clipChildren="false" android:paddingTop="26dp" android:paddingBottom="7dp" android:orientation="horizontal">
+                <TextView android:id="@+id/emptyAction" android:layout_width="wrap_content" android:layout_height="46dp"
+                    android:background="@drawable/bg_button" android:clickable="true" android:focusable="true" android:gravity="center"
+                    android:paddingStart="21dp" android:paddingEnd="21dp" android:drawablePadding="8dp"
+                    android:textColor="@color/button_label_tint" android:textSize="15sp" android:textStyle="bold" />
+                <TextView android:id="@+id/otherWays" android:layout_width="wrap_content" android:layout_height="46dp"
+                    android:layout_marginStart="12dp" android:background="@drawable/bg_button" android:clickable="true"
+                    android:focusable="true" android:gravity="center" android:paddingStart="20dp" android:paddingEnd="20dp"
+                    app:drawableStartCompat="@drawable/ic_import" android:drawablePadding="8dp" app:drawableTint="@color/button_label_tint"
+                    android:text="@string/manual_import" android:textColor="@color/button_label_tint" android:textSize="15sp" android:textStyle="bold"/>
+                <TextView android:id="@+id/trySample" android:layout_width="wrap_content" android:layout_height="46dp"
+                    android:layout_marginStart="12dp" android:background="@drawable/bg_button" android:clickable="true"
+                    android:focusable="true" android:gravity="center" android:paddingStart="20dp" android:paddingEnd="20dp"
+                    app:drawableStartCompat="@drawable/ic_trial" android:drawablePadding="8dp" app:drawableTint="@color/button_label_tint"
+                    android:text="@string/trial" android:textColor="@color/button_label_tint" android:textSize="15sp" android:textStyle="bold"/>
+                <TextView android:id="@+id/wallEntry" android:layout_width="wrap_content" android:layout_height="46dp"
+                    android:layout_marginStart="12dp" android:background="@drawable/bg_button" android:clickable="true"
+                    android:focusable="true" android:gravity="center" android:paddingStart="17dp" android:paddingEnd="17dp"
+                    app:drawableStartCompat="@drawable/ic_art_wallpaper" android:drawablePadding="8dp" app:drawableTint="@color/button_label_tint"
+                    android:text="@string/custom_art" android:textColor="@color/button_label_tint" android:textSize="15sp" android:textStyle="bold"/>
+            </LinearLayout>
+            <TextView android:id="@+id/emptyTip" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="12dp" android:text="@string/try_hint" android:textSize="13sp"
+                android:textColor="@color/text_secondary" />
         </LinearLayout>
     </FrameLayout>
-
 </LinearLayout>

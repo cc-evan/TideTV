@@ -16,6 +16,13 @@ local.properties
 # 签名文件，切勿提交
 *.jks
 *.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+*.dpapi
+.env
+.env.*
 keystore.properties
 
 # 构建产物
@@ -31,6 +38,7 @@ Thumbs.db
 
 # 演示素材（体积大，仅本地保留）
 *.mp4
+!app/src/main/assets/trial/*.mp4
 
 # 个人播放列表、节目单与源配置，禁止提交到开源仓库
 *.m3u
@@ -42,3 +50,9 @@ secrets.properties
 
 # 本地临时截图
 .shot_*.png
+
+# 本地分发包
+/dist/
+/output/
+/tmp/
+*.zip

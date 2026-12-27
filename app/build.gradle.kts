@@ -16,10 +16,10 @@ fun signingValue(environmentKey: String, propertyKey: String): String? =
     System.getenv(environmentKey)?.takeIf { it.isNotBlank() }
         ?: keystoreProperties.getProperty(propertyKey)?.takeIf { it.isNotBlank() }
 
-val releaseStoreFile = signingValue("BOLT_STORE_FILE", "storeFile")
-val releaseStorePassword = signingValue("BOLT_STORE_PASSWORD", "storePassword")
-val releaseKeyAlias = signingValue("BOLT_KEY_ALIAS", "keyAlias")
-val releaseKeyPassword = signingValue("BOLT_KEY_PASSWORD", "keyPassword")
+val releaseStoreFile = signingValue("TIDE_STORE_FILE", "storeFile")
+val releaseStorePassword = signingValue("TIDE_STORE_PASSWORD", "storePassword")
+val releaseKeyAlias = signingValue("TIDE_KEY_ALIAS", "keyAlias")
+val releaseKeyPassword = signingValue("TIDE_KEY_PASSWORD", "keyPassword")
 val releaseSigningValues = listOf(
     releaseStoreFile,
     releaseStorePassword,
@@ -28,7 +28,7 @@ val releaseSigningValues = listOf(
 )
 val releaseSigningEnabled = releaseSigningValues.all { it != null }
 require(releaseSigningEnabled || releaseSigningValues.all { it == null }) {
-    "正式签名配置不完整：请同时设置 storeFile/storePassword/keyAlias/keyPassword 或对应的 BOLT_* 环境变量"
+    "正式签名配置不完整：请同时设置 storeFile/storePassword/keyAlias/keyPassword 或对应的 TIDE_* 环境变量"
 }
 
 android {
@@ -36,11 +36,11 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "io.opentv.live"
+        applicationId = "tv.tide.live"
         minSdk = 23
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 7
+        versionName = "1.4.1"
     }
 
     signingConfigs {
@@ -56,7 +56,9 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (releaseSigningEnabled) {
                 signingConfig = signingConfigs.getByName("release")
             }
@@ -82,12 +84,16 @@ android {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
+    implementation("androidx.media3:media3-exoplayer-rtsp:1.4.1")
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("androidx.appcompat:appcompat:1.6.1")
+    implementation("androidx.exifinterface:exifinterface:1.4.2")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     implementation("androidx.media3:media3-exoplayer:1.4.1")
     implementation("androidx.media3:media3-exoplayer-hls:1.4.1")
     implementation("androidx.media3:media3-ui:1.4.1")
+    implementation("androidx.media3:media3-muxer:1.4.1")
     implementation("androidx.media3:media3-datasource:1.4.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     // JLayer：纯 Java 的 MPEG Layer I/II/III 解码器，用于补齐系统缺失的 MP2 软解

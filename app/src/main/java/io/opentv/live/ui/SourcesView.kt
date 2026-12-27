@@ -1,3 +1,4 @@
+// TideTV 修改版，2026-12-27。基于 Aaron Huang 的 Bolt IPTV v1.0.1。
 package io.opentv.live.ui
 
 import android.app.AlertDialog
@@ -20,6 +21,7 @@ import io.opentv.live.App
 import io.opentv.live.R
 import io.opentv.live.data.Source
 import io.opentv.live.data.SourceWebServer
+import io.opentv.live.data.SourceBatch
 import java.io.File
 import java.util.UUID
 
@@ -28,23 +30,32 @@ import java.util.UUID
  */
 class SourcesView(context: Context) : LinearLayout(context) {
 
-    var onRefreshRequest: (() -> Unit)? = null
+    var onRefreshRequest: ((String?) -> Unit)? = null
     var onChanged: (() -> Unit)? = null
     var onClose: (() -> Unit)? = null
 
     private val repo = App.get().channels
-    private val prefs = App.get().prefs
     private val inflater = LayoutInflater.from(context)
     private val adapter = SourceAdapter()
 
     private val list: RecyclerView
     private val status: TextView
 
-    private var editing: Source? = null
+    private val expireQr = Runnable {
+        closeQrDialog()
+        Toast.makeText(context, "二维码已过期，请重新打开扫码添加", Toast.LENGTH_LONG).show()
+    }
 
     /** 扫码添加时临时启动的局域网服务 */
     private var qrServer: SourceWebServer? = null
     private var qrDialog: AlertDialog? = null
+    private var addressDialog: AlertDialog? = null
+    private var updating = false
+
+    fun showUpdate(busy: Boolean) {
+        updating = busy
+        updateStatus()
+    }
 
     private val picker = (context as AppCompatActivity).registerForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -58,6 +69,30 @@ class SourcesView(context: Context) : LinearLayout(context) {
 
         list = findViewById(R.id.sourceList)
         status = findViewById(R.id.sourceStatus)
+        if (Ui.compact(context)) {
+            val title = findViewById<TextView>(R.id.sourceTitle)
+            title.textSize = 21f
+            val group = title.parent as LinearLayout
+            group.orientation = HORIZONTAL
+            group.gravity = android.view.Gravity.CENTER_VERTICAL
+            (status.layoutParams as LayoutParams).marginStart = Ui.dpi(context, 16f)
+            val header = findViewById<LinearLayout>(R.id.sourceHeader)
+            header.layoutParams.height = Ui.dpi(context, 60f)
+            val actions = findViewById<LinearLayout>(R.id.sourceActions)
+            header.removeView(actions)
+            val inset = Ui.dpi(context, 28f)
+            actions.setPadding(inset, 0, inset, Ui.dpi(context, 8f))
+            (header.parent as LinearLayout).addView(actions, 1, LayoutParams(-1, -2))
+            for (i in 0 until actions.childCount) {
+                val button = actions.getChildAt(i) as TextView
+                button.setSingleLine()
+                button.setPadding(0, 0, 0, 0)
+                button.layoutParams = LayoutParams(0, Ui.dpi(context, 42f), 1f).apply {
+                    if (i != 0) marginStart = Ui.dpi(context, 8f)
+                }
+            }
+            findViewById<TextView>(R.id.btnAddFile).text = context.getString(R.string.import_file_short)
+        }
 
         list.layoutManager = LinearLayoutManager(context)
         list.adapter = adapter
@@ -70,7 +105,7 @@ class SourcesView(context: Context) : LinearLayout(context) {
             runCatching { picker.launch(arrayOf("application/octet-stream", "text/*", "*/*")) }
                 .onFailure { Toast.makeText(context, "当前设备没有文件选择器", Toast.LENGTH_SHORT).show() }
         }
-        findViewById<TextView>(R.id.btnRefreshAll).setOnClickListener { onRefreshRequest?.invoke() }
+        findViewById<TextView>(R.id.btnRefreshAll).setOnClickListener { onRefreshRequest?.invoke(null) }
 
         refresh()
     }
@@ -78,14 +113,29 @@ class SourcesView(context: Context) : LinearLayout(context) {
     fun refresh() {
         repo.loadSources()
         adapter.submit(repo.sources)
+        updateStatus()
+    }
+
+    private fun updateStatus() {
         val enabled = repo.sources.count { it.enabled }
-        status.text = "${repo.sources.size} 个源（启用 $enabled 个） · 共 ${repo.channels.size} 个频道"
+        status.text = if (repo.sources.isEmpty()) "在此添加订阅、单频道或文件"
+            else if (updating) "正在读取播放列表…"
+            else "启用 $enabled / ${repo.sources.size}  ·  共 ${repo.channels.size} 个频道"
     }
 
     /** 电视上展示二维码，手机扫码后可粘贴订阅地址，也可上传 m3u / txt 文件 */
-    private fun showQrDialog() {
+    fun closeQrDialog() {
+        removeCallbacks(expireQr)
+        addressDialog?.dismiss()
+        addressDialog = null
         qrServer?.stop()
-        val server = SourceWebServer(
+        qrDialog?.dismiss()
+    }
+
+    fun showQrDialog() {
+        closeQrDialog()
+        lateinit var server: SourceWebServer
+        server = SourceWebServer(
             onAddUrl = { name, url, epg ->
                 registerSource(
                     Source(
@@ -93,10 +143,14 @@ class SourcesView(context: Context) : LinearLayout(context) {
                         name = name.ifBlank { "订阅源 ${repo.sources.size + 1}" },
                         url = url,
                         epgUrl = epg
-                    )
+                    ), server
                 )
             },
-            onAddFile = { name, content -> importUploadedFile(name, content) }
+            onAddFile = { name, content, epg -> importUploadedFile(name, content, epg, server) },
+            onAddStream = { name, url, epg ->
+                registerSource(Source(UUID.randomUUID().toString(), name.ifBlank { "我的频道" },
+                    url, kind = Source.KIND_STREAM, epgUrl = epg), server)
+            }
         )
         if (!server.start()) {
             Toast.makeText(context, "局域网服务启动失败，请改用「添加订阅地址」", Toast.LENGTH_LONG).show()
@@ -104,89 +158,87 @@ class SourcesView(context: Context) : LinearLayout(context) {
         }
         qrServer = server
         val addresses = server.addresses
-        val primaryAddress = addresses.first()
-        android.util.Log.d("FreeTV", "扫码添加地址 $primaryAddress")
+        if (addresses.all { it.startsWith("http://127.") }) {
+            server.stop()
+            qrServer = null
+            Toast.makeText(context, "未检测到局域网，请先联网，或选择其他方式导入", Toast.LENGTH_LONG).show()
+            return
+        }
 
-        val density = resources.displayMetrics.density
-        val qrSize = (250 * density).toInt()
-        val pad = (24 * density).toInt()
+        val compact = Ui.compact(context)
+        val size = minOf(resources.configuration.screenHeightDp * 0.42f, if (compact) 168f else 244f)
+        val qrSize = Ui.dpi(context, size)
+        val pad = Ui.dpi(context, if (compact) 14f else 24f)
         val box = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = android.view.Gravity.CENTER_HORIZONTAL
+            orientation = if (compact) HORIZONTAL else VERTICAL
+            gravity = android.view.Gravity.CENTER
             setPadding(pad, pad, pad, pad)
         }
-
         box.addView(ImageView(context).apply {
-            // 二维码里带一次性令牌，直接访问裸地址会被服务端拒绝
             setImageBitmap(QrCode.render(server.qrUrl, qrSize))
             scaleType = ImageView.ScaleType.FIT_CENTER
-        }, LinearLayout.LayoutParams(qrSize, qrSize))
+        }, LayoutParams(qrSize, qrSize))
 
-        box.addView(TextView(context).apply {
-            text = server.qrUrl
-            textSize = 15f
-            gravity = android.view.Gravity.CENTER
-            setTextColor(0xFF171A1F.toInt())
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = (16 * density).toInt() }
-        })
-
-        if (addresses.size > 1) {
-            box.addView(TextView(context).apply {
-                text = "扫码无法打开时，可在手机浏览器尝试：\n" +
-                    server.accessUrls.drop(1).joinToString("\n")
-                textSize = 12f
-                gravity = android.view.Gravity.CENTER
-                setTextColor(0xFF6B7280.toInt())
-                setTextIsSelectable(true)
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = (12 * density).toInt() }
-            })
+        val instructions = LinearLayout(context).apply {
+            orientation = VERTICAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
         }
-
-        box.addView(TextView(context).apply {
-            text = "手机连同一个 Wi-Fi 扫码，可粘贴订阅地址\n也能直接上传手机里的 m3u / txt 播放列表"
-            textSize = 13f
-            gravity = android.view.Gravity.CENTER
-            setTextColor(0xFF6B7280.toInt())
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = (12 * density).toInt() }
-        })
+        fun line(textValue: String, fontSize: Float, colorId: Int, margin: Float) {
+            instructions.addView(TextView(context).apply {
+                text = textValue
+                textSize = fontSize
+                gravity = if (compact) android.view.Gravity.START else android.view.Gravity.CENTER
+                setTextColor(context.getColor(colorId))
+            }, LayoutParams(-1, -2).apply { topMargin = Ui.dpi(context, margin) })
+        }
+        line("手机与电视连接同一网络，用浏览器扫码", if (compact) 13f else 15f, R.color.text_primary, if (compact) 0f else 16f)
+        line(if (compact) "支持地址、文件或文本。\n10 分钟内有效，提交一次后失效。"
+            else "支持订阅地址、文件或粘贴频道文本\n本次二维码 10 分钟内可用，提交一次后失效",
+            if (compact) 12f else 13f, R.color.text_secondary, 8f)
+        box.addView(instructions, if (compact) LayoutParams(0, -2, 1f).apply { marginStart = pad }
+            else LayoutParams(-1, -2))
 
         val dialog = AlertDialog.Builder(context, R.style.Theme_FreeTV_Dialog)
             .setTitle("扫码添加播放源")
-            .setView(ScrollView(context).apply { addView(box) })
+            .setView(ScrollView(context).apply { isFocusable = false; addView(box) })
+            .setNeutralButton("手动连接", null)
             .setNegativeButton("关闭", null)
             .create()
         dialog.setOnDismissListener {
+            removeCallbacks(expireQr)
             server.stop()
             if (qrServer === server) qrServer = null
-            if (qrDialog === dialog) qrDialog = null
+            if (qrDialog === dialog) {
+                addressDialog?.dismiss()
+                addressDialog = null
+                qrDialog = null
+            }
         }
         qrDialog = dialog
-        dialog.show()
+        dialog.showOnTv()
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+            addressDialog = AlertDialog.Builder(context, R.style.Theme_FreeTV_Dialog)
+                .setTitle("在手机浏览器中打开以下地址")
+                .setMessage(server.accessUrls.joinToString("\n\n") + "\n\n只在可信网络内使用，请勿分享链接。")
+                .setPositiveButton("返回二维码", null).showOnTv()
+        }
+        postDelayed(expireQr, 10 * 60_000L)
     }
 
     /** 入库并刷新界面，可在任意线程调用 */
-    private fun registerSource(source: Source) {
+    private fun registerSource(source: Source, server: SourceWebServer) {
         post {
+            if (qrServer !== server || !isAttachedToWindow) return@post
             repo.upsertSource(source)
             refresh()
             onChanged?.invoke()
-            onRefreshRequest?.invoke()
-            Toast.makeText(context, "已添加：${source.name}", Toast.LENGTH_SHORT).show()
+            onRefreshRequest?.invoke(source.id)
             qrDialog?.dismiss()
         }
     }
 
     /** 把手机上传的 m3u / txt 内容落盘成本地播放列表 */
-    private fun importUploadedFile(name: String, content: String): Boolean {
+    private fun importUploadedFile(name: String, content: String, epg: String, server: SourceWebServer): Boolean {
         return try {
             val dir = File(context.filesDir, "imports").apply { mkdirs() }
             val safe = name.ifBlank { "手机上传" }
@@ -199,8 +251,9 @@ class SourcesView(context: Context) : LinearLayout(context) {
                     id = UUID.randomUUID().toString(),
                     name = safe,
                     url = "file://${file.absolutePath}",
+                    epgUrl = epg,
                     kind = Source.KIND_FILE
-                )
+                ), server
             )
             true
         } catch (e: Exception) {
@@ -224,7 +277,7 @@ class SourcesView(context: Context) : LinearLayout(context) {
         repo.upsertSource(source)
         refresh()
         onChanged?.invoke()
-        onRefreshRequest?.invoke()
+        onRefreshRequest?.invoke(source.id)
     }
 
     private fun queryName(uri: Uri): String? = runCatching {
@@ -235,7 +288,6 @@ class SourcesView(context: Context) : LinearLayout(context) {
     }.getOrNull()
 
     private fun showEditDialog(existing: Source?) {
-        editing = existing
         val pad = Ui.dpi(context, 22f)
         val container = LinearLayout(context).apply {
             orientation = VERTICAL
@@ -243,7 +295,15 @@ class SourcesView(context: Context) : LinearLayout(context) {
         }
 
         val nameInput = addField(container, "名称", existing?.name.orEmpty().ifBlank { "我的订阅源" })
-        val urlInput = addField(container, "M3U 订阅地址（http/https）", existing?.url.orEmpty())
+        val single = android.widget.CheckBox(context).apply {
+            setText(R.string.direct_stream)
+            isChecked = existing?.isStream == true
+            textSize = 13f
+            setTextColor(context.getColor(R.color.text_primary))
+            visibility = if (existing?.isFile == true) View.GONE else View.VISIBLE
+        }
+        container.addView(single)
+        val urlInput = addField(container, "订阅地址或单频道地址", existing?.url.orEmpty())
         val epgInput = addField(container, "XMLTV 节目单地址（可留空）", existing?.epgUrl.orEmpty())
         val uaInput = addField(container, "User-Agent（留空使用默认）", existing?.userAgent.orEmpty())
         val refererInput = addField(container, "Referer（可留空）", existing?.referer.orEmpty())
@@ -272,32 +332,39 @@ class SourcesView(context: Context) : LinearLayout(context) {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val name = nameInput.text.toString().trim()
                 val url = urlInput.text.toString().trim()
-                if (url.isBlank()) {
-                    Toast.makeText(context, "请填写播放列表地址", Toast.LENGTH_SHORT).show()
+                val guide = epgInput.text.toString().trim()
+                val stream = single.isChecked || url.startsWith("rtsp://", true)
+                val valid = if (stream) SourceBatch.isMediaUrl(url) else SourceWebServer.isHttpUrl(url)
+                if ((existing?.isFile != true && !valid) || (guide.isNotEmpty() && !SourceWebServer.isHttpUrl(guide))) {
+                    Toast.makeText(context, "请输入完整地址，订阅和节目单需使用 HTTP 或 HTTPS", Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
                 val src = Source(
                     id = existing?.id ?: UUID.randomUUID().toString(),
                     name = name.ifBlank { "播放源" },
                     url = url,
-                    kind = existing?.kind ?: Source.KIND_URL,
+                    kind = when {
+                        existing?.isFile == true -> Source.KIND_FILE
+                        stream -> Source.KIND_STREAM
+                        else -> Source.KIND_URL
+                    },
                     epgUrl = epgInput.text.toString().trim(),
                     userAgent = uaInput.text.toString().trim(),
                     referer = refererInput.text.toString().trim(),
                     headers = headersInput.text.toString().trim(),
                     enabled = existing?.enabled ?: true,
                     lastUpdate = existing?.lastUpdate ?: 0L,
-                    lastError = ""
+                    lastError = "",
+                    guideFromPlaylist = existing?.guideFromPlaylist == true && existing.epgUrl == guide
                 )
                 repo.upsertSource(src)
-                if (src.epgUrl.isNotBlank() && prefs.epgUrl.isBlank()) prefs.epgUrl = src.epgUrl
                 dialog.dismiss()
                 refresh()
                 onChanged?.invoke()
-                onRefreshRequest?.invoke()
+                if (src.enabled) onRefreshRequest?.invoke(src.id)
             }
         }
-        dialog.show()
+        dialog.showOnTv()
     }
 
     private fun addField(
@@ -309,14 +376,14 @@ class SourcesView(context: Context) : LinearLayout(context) {
         parent.addView(TextView(context).apply {
             text = label
             textSize = 12f
-            setTextColor(0xFF6B7280.toInt())
+            setTextColor(context.getColor(R.color.text_secondary))
             setPadding(0, Ui.dpi(context, 10f), 0, Ui.dpi(context, 4f))
         })
         val input = EditText(context).apply {
             setText(value)
             textSize = 13f
-            setTextColor(0xFF171A1F.toInt())
-            setBackgroundResource(R.drawable.bg_tab)
+            setTextColor(context.getColor(R.color.text_primary))
+            setBackgroundResource(R.drawable.bg_search)
             if (singleLine) {
                 maxLines = 1
                 setSingleLine(true)
@@ -347,12 +414,13 @@ class SourcesView(context: Context) : LinearLayout(context) {
                 when (items[which]) {
                     "刷新该源" -> {
                         repo.upsertSource(source.copy(enabled = true))
-                        onRefreshRequest?.invoke()
+                        onRefreshRequest?.invoke(source.id)
                     }
                     "停用该源", "启用该源" -> {
                         repo.upsertSource(source.copy(enabled = !source.enabled))
                         refresh()
                         onChanged?.invoke()
+                        if (!source.enabled && source.channelCount == 0) onRefreshRequest?.invoke(source.id)
                     }
                     "编辑" -> showEditDialog(source)
                     "复制地址" -> {
@@ -370,11 +438,11 @@ class SourcesView(context: Context) : LinearLayout(context) {
                                 onChanged?.invoke()
                             }
                             .setNegativeButton("取消", null)
-                            .show()
+                            .showOnTv()
                     }
                 }
             }
-            .show()
+            .showOnTv()
     }
 
     private inner class SourceAdapter : RecyclerView.Adapter<SourceAdapter.Holder>() {
@@ -384,8 +452,17 @@ class SourcesView(context: Context) : LinearLayout(context) {
         inner class Holder(val root: View) : RecyclerView.ViewHolder(root)
 
         fun submit(list: List<Source>) {
-            items = list
-            notifyDataSetChanged()
+            val before = items
+            if (before == list) return
+            val changes = androidx.recyclerview.widget.DiffUtil.calculateDiff(
+                object : androidx.recyclerview.widget.DiffUtil.Callback() {
+                    override fun getOldListSize() = before.size
+                    override fun getNewListSize() = list.size
+                    override fun areItemsTheSame(old: Int, new: Int) = before[old].id == list[new].id
+                    override fun areContentsTheSame(old: Int, new: Int) = before[old] == list[new]
+                }, false)
+            items = list.toList()
+            changes.dispatchUpdatesTo(this)
         }
 
         override fun getItemCount(): Int = items.size
@@ -405,22 +482,25 @@ class SourcesView(context: Context) : LinearLayout(context) {
             }
             state.setTextColor(
                 when {
-                    !s.enabled -> 0xFF9AA3AF.toInt()
-                    s.lastError.isNotBlank() -> 0xFFD64545.toInt()
-                    else -> 0xFF2F80ED.toInt()
+                    !s.enabled -> context.getColorStateList(R.color.row_secondary)
+                    s.lastError.isNotBlank() -> context.getColorStateList(R.color.row_warning)
+                    else -> context.getColorStateList(R.color.row_primary)
                 }
             )
             val detail = v.findViewById<TextView>(R.id.detail)
             detail.text = buildString {
-                append(if (s.isFile) "本地文件" else "订阅地址")
+                append(when {
+                    s.isFile -> "本地文件"
+                    s.isStream -> "单频道"
+                    else -> "订阅地址"
+                })
                 if (s.lastUpdate > 0) append(" · 更新于 ").append(Ui.hhmm(s.lastUpdate))
                 if (s.epgUrl.isNotBlank()) append(" · 含节目单")
                 if (s.lastError.isNotBlank()) append(" · ").append(s.lastError)
-                append("\n").append(s.url)
+                if (!s.isFile) append(" · ").append(Uri.parse(s.url).host.orEmpty())
             }
-            v.alpha = if (s.enabled) 1f else 0.55f
             v.setOnClickListener { showSourceMenu(s) }
-            Ui.focusScale(v)
+            Ui.focusScale(v, 1.016f)
         }
     }
 }

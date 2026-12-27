@@ -1,3 +1,4 @@
+// TideTV 修改版，2026-12-27。基于 Aaron Huang 的 Bolt IPTV v1.0.1。
 package io.opentv.live.ui
 
 import android.app.Activity
@@ -5,25 +6,17 @@ import android.os.Handler
 import android.os.Looper
 import android.view.LayoutInflater
 import android.view.TextureView
-import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.OptIn
-import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.hls.HlsMediaSource
-import androidx.media3.exoplayer.source.MediaSource
-import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.PlayerView
-import io.opentv.live.App
 import io.opentv.live.R
 import io.opentv.live.data.Channel
-import io.opentv.live.data.ChannelRepository
-import io.opentv.live.data.Prefs
+import io.opentv.live.player.StreamFactory
 
 /**
  * 用一台静音的后台播放器依次给频道抓首帧，作为频道卡片的小窗口预览。
@@ -37,7 +30,6 @@ class PreviewCapturer(
 
     private val handler = Handler(Looper.getMainLooper())
     private val queue = ArrayDeque<Channel>()
-    private val queued = HashSet<String>()
 
     private var player: ExoPlayer? = null
     private var playerView: PlayerView? = null
@@ -59,15 +51,29 @@ class PreviewCapturer(
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            val engine = player
+            val channel = active
+            if (engine != null && channel != null && StreamFactory.detectedHls(engine.currentMediaItem, error)) {
+                handler.post {
+                    if (player !== engine || active !== channel || !running) return@post
+                    val source = StreamFactory.create(channel, preview = true) ?: return@post finish(false)
+                    engine.setMediaSource(source)
+                    engine.prepare()
+                    engine.play()
+                }
+                return
+            }
             finish(false)
         }
     }
 
-    /** 把待生成的频道放进队列，已有的会自动跳过 */
+    /** 滚动后直接替换待办队列；离屏流不再占用解码器。 */
     fun enqueue(channels: List<Channel>) {
+        queue.clear()
+        if (active != null && channels.none { it.id == active?.id }) finish(false, cancelled = true)
         channels.forEach { channel ->
-            if (PreviewStore.has(channel.id) || PreviewStore.isFailed(channel.id)) return@forEach
-            if (!queued.add(channel.id)) return@forEach
+            if (active?.id == channel.id || PreviewStore.has(channel.id) ||
+                PreviewStore.isFailed(channel.id)) return@forEach
             queue.addLast(channel)
         }
         if (running) next()
@@ -80,7 +86,9 @@ class PreviewCapturer(
     }
 
     fun stop() {
+        if (!running) return
         running = false
+        queue.clear()
         handler.removeCallbacks(timeout)
         handler.removeCallbacks(grab)
         active = null
@@ -101,25 +109,24 @@ class PreviewCapturer(
         if (!running || active != null) return
         while (true) {
             val channel = queue.removeFirstOrNull() ?: return
-            queued.remove(channel.id)
             if (PreviewStore.has(channel.id) || PreviewStore.isFailed(channel.id)) continue
-            val source = createSource(channel) ?: continue
+            val source = StreamFactory.create(channel, preview = true) ?: continue
             active = channel
             attempts = 0
             val p = ensurePlayer()
             p.setMediaSource(source)
             p.prepare()
             p.playWhenReady = true
-            handler.postDelayed(timeout, 15_000)
+            handler.postDelayed(timeout, 7_000)
             return
         }
     }
 
-    private fun finish(ok: Boolean) {
+    private fun finish(ok: Boolean, cancelled: Boolean = false) {
         handler.removeCallbacks(timeout)
         handler.removeCallbacks(grab)
         val channel = active ?: return
-        if (!ok) PreviewStore.markFailed(channel.id)
+        if (!ok && !cancelled) PreviewStore.markFailed(channel.id)
         active = null
         player?.let {
             it.stop()
@@ -130,7 +137,7 @@ class PreviewCapturer(
 
     private fun grabFrame() {
         val channel = active ?: return
-        val bitmap = texture?.bitmap
+        val bitmap = texture?.getBitmap(PreviewStore.WIDTH, PreviewStore.HEIGHT)
         if (bitmap != null && bitmap.width > 0) {
             PreviewStore.put(channel.id, bitmap)
             onReady(channel.id)
@@ -147,17 +154,18 @@ class PreviewCapturer(
         player?.let { return it }
 
         // 只看画面不听声音，播放器放在屏幕外，抓完帧就停
+        val host = activity.findViewById<ViewGroup>(android.R.id.content)
         val view = LayoutInflater.from(activity)
-            .inflate(R.layout.view_preview_host, null, false) as PlayerView
+            .inflate(R.layout.view_preview_host, host, false) as PlayerView
         view.isFocusable = false
         view.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         view.translationX = -10_000f
         view.translationY = -10_000f
-        (activity.findViewById<ViewGroup>(android.R.id.content))?.addView(
+        host.addView(
             view,
             ViewGroup.LayoutParams(
-                Ui.dpi(activity, 320f),
-                Ui.dpi(activity, 180f)
+                PreviewStore.WIDTH,
+                PreviewStore.HEIGHT
             )
         )
 
@@ -179,31 +187,4 @@ class PreviewCapturer(
         return exo
     }
 
-    private fun createSource(channel: Channel): MediaSource? {
-        val url = channel.url.trim()
-        if (url.isEmpty()) return null
-        if (url.startsWith("rtp://") || url.startsWith("udp://") || url.startsWith("rtsp://")) return null
-        // 预览也要带上源的鉴权信息，否则需要 Referer/自定义头的源抓不到画面
-        val source = App.get().channels.sources.firstOrNull { it.id == channel.sourceId }
-        val headers = HashMap<String, String>()
-        val referer = source?.referer?.takeIf { it.isNotBlank() }
-            ?: App.get().prefs.defaultReferer.takeIf { it.isNotBlank() }
-        referer?.let { headers["Referer"] = it }
-        ChannelRepository.parseHeaders(source?.headers.orEmpty()).forEach { (k, v) -> headers[k] = v }
-        val ua = source?.userAgent?.takeIf { it.isNotBlank() }
-            ?: App.get().prefs.defaultUserAgent.takeIf { it.isNotBlank() }
-            ?: Prefs.DEFAULT_UA
-        val http = DefaultHttpDataSource.Factory()
-            .setUserAgent(ua)
-            .setDefaultRequestProperties(headers)
-            .setConnectTimeoutMs(6000)
-            .setReadTimeoutMs(6000)
-            .setAllowCrossProtocolRedirects(true)
-        val item = MediaItem.fromUri(url)
-        return if (url.contains(".m3u8", true)) {
-            HlsMediaSource.Factory(http).createMediaSource(item)
-        } else {
-            ProgressiveMediaSource.Factory(http).createMediaSource(item)
-        }
-    }
 }

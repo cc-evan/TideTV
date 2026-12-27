@@ -1,3 +1,4 @@
+// TideTV 修改版，2026-12-27。基于 Aaron Huang 的 Bolt IPTV v1.0.1。
 package io.opentv.live
 
 import android.app.Application
@@ -5,7 +6,25 @@ import io.opentv.live.data.ChannelRepository
 import io.opentv.live.data.EpgRepository
 import io.opentv.live.data.Prefs
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+
 class App : Application() {
+
+    lateinit var channelCache: Deferred<Unit>
+        private set
+
+    internal val capacity by lazy {
+        val manager = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
+        val memory = android.app.ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(memory)
+        DeviceCapacity(manager.isLowRamDevice, manager.memoryClass, memory.totalMem)
+    }
+
+    internal val album by lazy { io.opentv.live.appearance.Album(this) }
 
     lateinit var prefs: Prefs
         private set
@@ -18,9 +37,17 @@ class App : Application() {
         super.onCreate()
         instance = this
         prefs = Prefs(this)
-        channels = ChannelRepository(this, prefs)
+        androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(
+            if (prefs.darkMode) androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES
+            else androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO
+        )
+        channels = ChannelRepository(this, prefs, capacity.fetchers)
         epg = EpgRepository(this, prefs)
-        channels.loadCache()
+        channels.loadSources()
+        channelCache = CoroutineScope(SupervisorJob() + Dispatchers.IO).async {
+            channels.loadCache()
+            runCatching { album.prune() }
+        }
     }
 
     companion object {

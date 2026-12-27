@@ -1,332 +1,306 @@
+// TideTV 2026-12-27：按源缓存未过滤快照，刷新/启停隔离，组与频道 ID 建立索引。
 package io.opentv.live.data
 
 import android.content.Context
 import android.net.Uri
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.InputStream
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
-import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.coroutineContext
 
-/**
- * 播放源仓库：负责订阅源的增删改、拉取、解析、本地缓存与合并后的频道列表。
- * 拉取失败时保留上一次的缓存，不会出现列表被清空的情况。
- */
-class ChannelRepository(private val context: Context, private val prefs: Prefs) {
+/** 源管理和频道缓存。网络、磁盘及解析均在 IO 线程执行，再整体替换可见列表。 */
+class ChannelRepository(
+    private val context: Context, private val prefs: Prefs, private val maxFetchers: Int = 2
+) {
+    @Volatile
+    private var catalog = ChannelCatalog(emptyList(), emptyMap(), false, false)
+    private var raw = emptyMap<String, List<Channel>>()
+    private var revision = 0L
 
-    /** 合并后的频道（已过滤） */
-    var channels: List<Channel> = emptyList()
-        private set
+    val channels: List<Channel> get() = catalog.channels
+    val groups: List<String> get() = catalog.groups
+    val hasUnfilteredChannels: Boolean get() = catalog.hasUnfilteredChannels
 
-    /** 分组顺序（按首次出现顺序，4K 专区固定排在最后） */
-    var groups: List<String> = emptyList()
-        private set
-
+    @Volatile
     var sources: List<Source> = emptyList()
         private set
 
-    /** 是否存在被过滤设置隐藏的频道，用于给出准确的空列表提示 */
-    val hasUnfilteredChannels: Boolean get() = rawChannels.isNotEmpty()
+    @Volatile var sessionLast = ""
+        private set
+    private var sampleHistory = emptyList<String>()
 
-    var lastEpgUrl: String = ""
+    fun confirmPlayback(channel: Channel) {
+        sessionLast = channel.id
+        if (DemoCatalog.isSample(channel)) {
+            if (prefs.rememberRecent) sampleHistory = ViewingHistory.record(sampleHistory, channel.id)
+        } else prefs.recordPlaying(channel)
+    }
+
+    fun clearHistory() {
+        sessionLast = ""
+        sampleHistory = emptyList()
+        prefs.clearRecent()
+    }
+
+    private fun leaveDemo() {
+        inDemo = false
+        sampleHistory = emptyList()
+        sessionLast = ""
+        prefs.clearSampleFavorites()
+    }
+
+    @Volatile var inDemo = false
         private set
 
-    private val channelsFile: File get() = File(context.filesDir, "channels.json")
+    @Synchronized
+    fun setDemo(enabled: Boolean) {
+        if (enabled && sources.isEmpty()) inDemo = true else if (inDemo) leaveDemo()
+        reloadFilters()
+    }
 
-    /** 未经过滤的完整频道列表，用于切换过滤开关后立即生效 */
-    private var rawChannels: List<Channel> = emptyList()
+    fun recentChannels(): List<Channel> {
+        val snapshot = catalog
+        return ViewingHistory.visible(if (inDemo) sampleHistory else prefs.recentIds, snapshot::byId)
+    }
 
-    // ---------------- 源管理 ----------------
-
+    @Synchronized
     fun loadSources() {
         val json = prefs.sourcesJson
-        if (json.isBlank()) {
-            sources = emptyList()
-            return
-        }
-        val parsed = runCatching { parseSources(json) }.getOrDefault(emptyList())
-        // 老版本自带的内置演示源已经移除，这里顺手清掉遗留项，避免它一直报错
+        val parsed = if (json.isBlank()) emptyList() else runCatching { parseSources(json) }.getOrElse { return }
         val cleaned = parsed.filterNot { it.id == LEGACY_BUILTIN_ID || it.url.startsWith("asset://") }
-        sources = cleaned
+        if (cleaned != sources) {
+            sources = cleaned
+            revision++
+        }
         if (cleaned.size != parsed.size) saveSources()
     }
 
-    fun saveSources() {
+    private fun saveSources() {
         prefs.sourcesJson = buildSourcesJson(sources)
+        if (prefs.guideMode == "auto") prefs.useGuide("auto", SourceBatch.guide(sources))
     }
 
+    @Synchronized
     fun upsertSource(source: Source) {
         val idx = sources.indexOfFirst { it.id == source.id }
+        val enabledChanged = idx >= 0 && sources[idx].enabled != source.enabled
         sources = if (idx >= 0) {
-            sources.toMutableList().also { it[idx] = source }
+            sources.toMutableList().also { it[idx] = source.copy(channelCount = it[idx].channelCount) }
         } else {
             sources + source
         }
+        revision++
         saveSources()
+        val leavingDemo = inDemo
+        if (leavingDemo) leaveDemo()
+        if (leavingDemo || enabledChanged) reloadFilters()
     }
 
+    @Synchronized
     fun removeSource(id: String) {
+        val removed = sources.firstOrNull { it.id == id } ?: return
         sources = sources.filterNot { it.id == id }
+        revision++
         saveSources()
-        File(context.filesDir, "pl_$id.m3u").delete()
+        raw = raw - id
+        reloadFilters()
+        cacheFile(id).delete()
+        legacyFile(id).delete()
+        // 只移除扫码上传后保存到应用私有目录的副本，文件选择器提供的原件保持不变。
+        if (removed.isFile && removed.url.startsWith("file://")) runCatching {
+            val imported = File(removed.url.removePrefix("file://")).canonicalFile
+            val home = File(context.filesDir, "imports").canonicalFile
+            if (imported.parentFile == home && imported.extension == "m3u" &&
+                sources.none { it.url == removed.url }) imported.delete()
+        }
     }
 
-    // ---------------- 缓存 ----------------
+    private fun cacheFile(id: String) = File(context.filesDir, "channels_$id.bin")
+    private fun legacyFile(id: String) = File(context.filesDir, "pl_$id.m3u")
 
+    private fun readCache(src: Source): List<Channel> {
+        val file = cacheFile(src.id)
+        if (file.isFile) runCatching { PlaylistFiles.readCache(file, src.id) }.getOrNull()?.let { return it }
+        val old = legacyFile(src.id)
+        if (!old.isFile) return emptyList()
+        return runCatching {
+            val text = old.inputStream().use { PlaylistFiles.readText(it) }
+            M3uParser.parse(text, src.id, src.url, src.name).channels
+        }.getOrDefault(emptyList())
+    }
+
+    /** 在后台调用。发生并发更新时只补齐仍存在、且没有更新快照的源。 */
     fun loadCache() {
         loadSources()
-        val f = channelsFile
-        if (!f.exists()) return
-        runCatching {
-            val arr = JSONArray(f.readText())
-            val list = ArrayList<Channel>(arr.length())
-            for (i in 0 until arr.length()) {
-                val o = arr.getJSONObject(i)
-                list.add(
-                    Channel(
-                        id = o.getString("id"),
-                        name = o.getString("name"),
-                        tvgId = o.optString("tvgId"),
-                        logo = o.optString("logo"),
-                        group = o.optString("group"),
-                        url = o.getString("url"),
-                        sourceId = o.optString("sourceId"),
-                        number = o.optInt("number")
-                    )
-                )
-            }
-            applyChannels(list, persist = false)
-            lastEpgUrl = prefs.epgUrl
+        val loaded = sources.associate { it.id to readCache(it) }
+        synchronized(this) {
+            raw = sources.associate { it.id to (raw[it.id] ?: loaded[it.id].orEmpty()) }
+            reloadFilters()
         }
     }
 
-    /** 过滤设置变化后重新应用 */
+    @Synchronized
     fun reloadFilters() {
-        applyChannels(rawChannels, persist = false)
+        catalog = if (inDemo && sources.isEmpty()) {
+            val source = DemoCatalog.source
+            ChannelCatalog(listOf(source), mapOf(source.id to DemoCatalog.channels), false, false)
+        } else ChannelCatalog(sources, raw, prefs.filterSd, prefs.filterAvs)
     }
-
-    private fun applyChannels(list: List<Channel>, persist: Boolean = true) {
-        rawChannels = list
-        val filtered = list.filter { c ->
-            val name = c.name
-            !(prefs.filterSd && isSd(name)) && !(prefs.filterAvs && isAvs(name))
-        }.mapIndexed { i, c -> c.copy(number = i + 1) }
-
-        channels = filtered
-        val ordered = LinkedHashSet<String>()
-        filtered.forEach { ordered.add(it.groupName) }
-        val head = ordered.filter { it != M3uParser.GROUP_4K }
-        groups = if (ordered.contains(M3uParser.GROUP_4K)) head + M3uParser.GROUP_4K else head
-        if (persist) saveCache()
-    }
-
-    private fun saveCache() {
-        runCatching {
-            val arr = JSONArray()
-            channels.forEach { c ->
-                arr.put(
-                    JSONObject()
-                        .put("id", c.id)
-                        .put("name", c.name)
-                        .put("tvgId", c.tvgId)
-                        .put("logo", c.logo)
-                        .put("group", c.group)
-                        .put("url", c.url)
-                        .put("sourceId", c.sourceId)
-                        .put("number", c.number)
-                )
-            }
-            channelsFile.writeText(arr.toString())
-        }
-    }
-
-    // ---------------- 刷新 ----------------
 
     data class RefreshResult(val ok: Int, val failed: Int, val updated: List<Source>, val epgUrl: String)
 
-    suspend fun refreshAll(onProgress: (String) -> Unit = {}): RefreshResult =
-        withContext(Dispatchers.IO) {
-            loadSources()
-            val merged = ArrayList<Channel>()
-            var ok = 0
-            var failed = 0
-            var epgUrl = ""
-            val updated = ArrayList<Source>()
-
-            sources.forEachIndexed { index, src ->
-                // 用户重新刷新时旧任务会被取消：中途退出不要继续拉取和写缓存
-                coroutineContext.ensureActive()
-                if (!src.enabled) {
-                    // 未启用但已有缓存时仍然展示旧数据
-                    readSourceCache(src.id)?.let { merged.addAll(it) }
-                    updated.add(src)
-                    return@forEachIndexed
-                }
-                onProgress("正在更新 ${src.name} …")
-                val result = fetchAndParse(src)
-                if (result.channels.isNotEmpty()) {
-                    ok++
-                    writeSourceCache(src.id, result.text)
-                    if (epgUrl.isBlank() && !result.epgUrl.isNullOrBlank()) epgUrl = result.epgUrl!!
-                    merged.addAll(result.channels)
-                    updated.add(
-                        src.copy(
-                            channelCount = result.channels.size,
-                            lastUpdate = System.currentTimeMillis(),
-                            lastError = "",
-                            epgUrl = src.epgUrl.ifBlank { result.epgUrl.orEmpty() }
-                        )
-                    )
-                } else {
-                    failed++
-                    // 失败保留旧列表
-                    readSourceCache(src.id)?.let { merged.addAll(it) }
-                    updated.add(
-                        src.copy(
-                            lastError = result.error.ifBlank { "获取失败" },
-                            lastUpdate = System.currentTimeMillis()
-                        )
-                    )
-                }
-            }
-
-            // 任务被取消时不要写回半成品结果
-            coroutineContext.ensureActive()
-            sources = updated
-            saveSources()
-            if (epgUrl.isNotBlank() && prefs.epgUrl.isBlank()) prefs.epgUrl = epgUrl
-            lastEpgUrl = prefs.epgUrl
-            applyChannels(merged)
-            onProgress("")
-            RefreshResult(ok, failed, updated, epgUrl)
-        }
-
-    private data class ParseOutcome(
-        val channels: List<Channel>,
-        val text: String,
-        val error: String,
-        val epgUrl: String?
+    private data class Snapshot(val source: Source, val channels: List<Channel>)
+    private data class Response(
+        val result: M3uParser.Result, val etag: String = "", val modified: String = ""
     )
 
-    private suspend fun fetchAndParse(src: Source): ParseOutcome {
-        return try {
-            val text = readSourceText(src)
-            if (text.isBlank()) return ParseOutcome(emptyList(), "", "内容为空", null)
-            val parsed = M3uParser.parse(text, src.id)
-            if (parsed.channels.isEmpty()) {
-                ParseOutcome(emptyList(), text, "解析到 0 个频道", parsed.epgUrl)
-            } else {
-                ParseOutcome(parsed.channels, text, "", parsed.epgUrl)
+    /** 未改动的订阅使用条件请求。只在提交所有更新时加锁，网络与解析均可并行。 */
+    suspend fun refreshAll(only: String? = null, onProgress: (String) -> Unit = {}): RefreshResult =
+        withContext(Dispatchers.IO) {
+            val (version, inputs, before) = synchronized(this@ChannelRepository) {
+                loadSources()
+                revision++
+                Triple(revision, sources, raw)
             }
-        } catch (e: Exception) {
-            ParseOutcome(emptyList(), "", e.message ?: "网络错误", null)
+            val staged = ConcurrentHashMap<String, File>()
+            try {
+                val fetched = SourceBatch.load(inputs, only, maxFetchers) { src ->
+                    onProgress("更新 ${src.name}")
+                    val old = before[src.id] ?: readCache(src)
+                    try {
+                        val response = fetchAndParse(src, old)
+                        coroutineContext.ensureActive()
+                        val channels = response?.result?.channels ?: old
+                        if (channels.isEmpty()) throw PlaylistException("未解析到可用频道")
+                        if (channels != old || !cacheFile(src.id).exists()) {
+                            staged[src.id] = PlaylistFiles.stage(cacheFile(src.id), channels)
+                        }
+                        val autoGuide = src.guideFromPlaylist || src.epgUrl.isBlank()
+                        val guide = if (!autoGuide || response == null) src.epgUrl else response.result.epgUrl.orEmpty()
+                        Snapshot(src.copy(
+                            channelCount = channels.size, lastUpdate = System.currentTimeMillis(), lastError = "",
+                            epgUrl = guide, guideFromPlaylist = autoGuide && guide.isNotBlank(),
+                            etag = response?.etag ?: src.etag, modified = response?.modified ?: src.modified
+                        ), if (old == channels) old else channels)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        val error = when (e) {
+                            is PlaylistException -> e.message.orEmpty()
+                            is SocketTimeoutException -> "请求超时"
+                            is java.net.UnknownHostException -> "域名无法解析"
+                            is java.net.ConnectException -> "连接失败，请检查网络和端口"
+                            is java.io.FileNotFoundException, is SecurityException -> "文件不可用，请重新导入"
+                            else -> "无法读取或保存播放列表"
+                        }
+                        Snapshot(src.copy(channelCount = old.size, lastError = error +
+                            if (old.isEmpty()) "" else "，已使用缓存"), old)
+                    }
+                }
+                coroutineContext.ensureActive()
+                synchronized(this@ChannelRepository) {
+                    coroutineContext.ensureActive()
+                    if (revision != version) throw CancellationException("播放源已变更")
+                    val next = raw.toMutableMap()
+                    val updated = inputs.toMutableList()
+                    val touched = mutableListOf<Source>()
+                    for ((i, result) in fetched.withIndex()) {
+                        if (result == null) continue
+                        val id = inputs[i].id
+                        val tmp = staged[id]
+                        if (tmp != null && !tmp.renameTo(cacheFile(id))) {
+                            updated[i] = inputs[i].copy(lastError = "无法保存频道缓存")
+                        } else {
+                            next[id] = result.channels
+                            updated[i] = result.source
+                        }
+                        touched.add(updated[i])
+                    }
+                    sources = updated
+                    saveSources()
+                    val changed = raw != next
+                    raw = next
+                    if (changed) reloadFilters()
+                    val failed = touched.count { it.lastError.isNotEmpty() }
+                    RefreshResult(touched.size - failed, failed, touched, prefs.epgUrl)
+                }
+            } finally {
+                staged.values.forEach { it.delete() }
+            }
         }
-    }
 
-    private fun readSourceText(src: Source): String {
+    private suspend fun fetchAndParse(src: Source, cached: List<Channel>): Response? {
+        if (src.isStream) return Response(SourceBatch.direct(src))
+        var etag = ""
+        var modified = ""
         val raw = src.url.trim()
-        if (raw.startsWith("content://")) {
-            return context.contentResolver.openInputStream(Uri.parse(raw))?.use { readLimited(it) }
-                ?: throw IllegalException("无法读取本地文件")
-        }
-        if (raw.startsWith("/") || raw.startsWith("file://")) {
-            val path = raw.removePrefix("file://")
-            val file = File(path)
-            if (file.length() > MAX_PLAYLIST_BYTES) {
-                throw IllegalException("播放列表超过 ${MAX_PLAYLIST_BYTES / 1024 / 1024}MB 上限")
+        val jobContext = coroutineContext
+        val checkActive = { jobContext.ensureActive() }
+        var baseUrl = raw
+        val text = when {
+            raw.startsWith("content://") ->
+                context.contentResolver.openInputStream(Uri.parse(raw))?.use { PlaylistFiles.readText(it, checkActive) }
+                    ?: throw PlaylistException("无法读取本地文件")
+            raw.startsWith("/") || raw.startsWith("file://") ->
+                File(raw.removePrefix("file://")).inputStream().use { PlaylistFiles.readText(it, checkActive) }
+            raw.startsWith("http://", true) || raw.startsWith("https://", true) -> {
+                val conn = URL(raw).openConnection() as HttpURLConnection
+                try {
+                    conn.connectTimeout = 15000
+                    conn.readTimeout = 25000
+                    conn.instanceFollowRedirects = true
+                    conn.setRequestProperty("User-Agent", src.userAgent.ifBlank { prefs.defaultUserAgent })
+                    val ref = src.referer.ifBlank { prefs.defaultReferer }
+                    if (ref.isNotBlank()) conn.setRequestProperty("Referer", ref)
+                    conn.setRequestProperty("Accept", "*/*")
+                    parseHeaders(src.headers).forEach { (k, v) -> conn.setRequestProperty(k, v) }
+                    if (cached.isNotEmpty()) {
+                        if (src.etag.isNotEmpty()) conn.setRequestProperty("If-None-Match", src.etag)
+                        if (src.modified.isNotEmpty()) conn.setRequestProperty("If-Modified-Since", src.modified)
+                    }
+                    val code = conn.responseCode
+                    if (code == 304 && cached.isNotEmpty()) return null
+                    if (code !in 200..299 || code == 206) {
+                        throw PlaylistException(when (code) {
+                            401, 403 -> "订阅验证失败，请检查权限或链接有效期（HTTP $code）"
+                            404, 410 -> "未找到播放列表，请检查地址（HTTP $code）"
+                            else -> "HTTP $code"
+                        })
+                    }
+                    etag = conn.getHeaderField("ETag").orEmpty().take(1024)
+                    modified = conn.getHeaderField("Last-Modified").orEmpty().take(128)
+                    baseUrl = conn.url.toString()
+                    conn.inputStream.use { PlaylistFiles.readText(it, checkActive) }
+                } finally {
+                    conn.disconnect()
+                }
             }
-            return file.bufferedReader().use { it.readText() }
+            else -> throw PlaylistException("请填写 HTTP 或 HTTPS 订阅地址")
         }
-        return httpGet(raw, src.userAgent, src.referer, src.headers)
+        checkActive()
+        if (text.isBlank()) throw PlaylistException("内容为空")
+        val result = M3uParser.parse(text, src.id, baseUrl, src.name, directUrl = raw)
+        if (result.channels.isNotEmpty() && result.channels.none { ch ->
+                ch.url.startsWith("http://", true) || ch.url.startsWith("https://", true) ||
+                    ch.url.startsWith("rtsp://", true) || ch.backups.isNotEmpty()
+            }) throw PlaylistException("请使用 HTTP、HTTPS 或 RTSP 单播地址")
+        return Response(result, etag, modified)
     }
 
-    private fun httpGet(url: String, userAgent: String, referer: String, headers: String): String {
-        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 15000
-            readTimeout = 25000
-            instanceFollowRedirects = true
-            setRequestProperty("User-Agent", userAgent.ifBlank { prefs.defaultUserAgent })
-            // 源级 Referer 优先，没有就用设置里的全局 Referer
-            val ref = referer.ifBlank { prefs.defaultReferer }
-            if (ref.isNotBlank()) setRequestProperty("Referer", ref)
-            setRequestProperty("Accept", "*/*")
-            parseHeaders(headers).forEach { (k, v) -> setRequestProperty(k, v) }
-        }
-        try {
-            val code = conn.responseCode
-            if (code !in 200..299) throw IllegalException("HTTP $code")
-            return conn.inputStream.use { readLimited(it) }
-        } finally {
-            conn.disconnect()
-        }
-    }
+    fun channelsIn(group: String?, favoritesOnly: Boolean, query: String): List<Channel> =
+        catalog.search(group, if (favoritesOnly) prefs.favorites else null, query)
 
-    /** 有上限地读取文本，避免异常的大文件把内存打满 */
-    private fun readLimited(input: InputStream): String {
-        val out = ByteArrayOutputStream()
-        val buf = ByteArray(16 * 1024)
-        var total = 0
-        while (true) {
-            val n = input.read(buf)
-            if (n <= 0) break
-            total += n
-            if (total > MAX_PLAYLIST_BYTES) {
-                throw IllegalException("播放列表超过 ${MAX_PLAYLIST_BYTES / 1024 / 1024}MB 上限")
-            }
-            out.write(buf, 0, n)
-        }
-        return out.toString("UTF-8")
-    }
-
-    private fun writeSourceCache(id: String, text: String) {
-        runCatching { File(context.filesDir, "pl_$id.m3u").writeText(text) }
-    }
-
-    private fun readSourceCache(id: String): List<Channel>? {
-        val f = File(context.filesDir, "pl_$id.m3u")
-        if (!f.exists()) return null
-        return runCatching { M3uParser.parse(f.readText(), id).channels }.getOrNull()?.takeIf { it.isNotEmpty() }
-    }
-
-    // ---------------- 查询 ----------------
-
-    fun channelsIn(group: String?, favoritesOnly: Boolean, query: String): List<Channel> {
-        val fav = if (favoritesOnly) prefs.favorites else null
-        var list = channels
-        if (group != null && group.isNotBlank() && group != GROUP_ALL) {
-            list = list.filter { it.groupName == group }
-        }
-        if (fav != null) list = list.filter { fav.contains(it.id) }
-        if (query.isNotBlank()) {
-            val q = query.trim().lowercase(Locale.ROOT)
-            list = list.filter {
-                it.name.lowercase(Locale.ROOT).contains(q) ||
-                    it.groupName.lowercase(Locale.ROOT).contains(q) ||
-                    it.number.toString() == q
-            }
-        }
-        return list
-    }
-
-    fun findById(id: String): Channel? = channels.firstOrNull { it.id == id }
-
-    fun indexOf(channel: Channel): Int = channels.indexOfFirst { it.id == channel.id }
-
-    private fun isSd(name: String): Boolean {
-        if (name.contains("1080") || name.contains("4K", true) || name.contains("超高清") || name.contains("高清")) return false
-        return sdRegex.containsMatchIn(name) || name.contains("标清")
-    }
-
-    private fun isAvs(name: String): Boolean = name.contains("AVS", ignoreCase = true)
-
-    private class IllegalException(message: String) : Exception(message)
+    fun groupSize(group: String): Int = catalog.groupSize(group)
+    fun findById(id: String): Channel? = catalog.byId(id)
+    fun indexOf(channel: Channel): Int = catalog.byId(channel.id)?.number?.minus(1) ?: -1
 
     // ---------------- JSON ----------------
 
@@ -347,6 +321,9 @@ class ChannelRepository(private val context: Context, private val prefs: Prefs) 
                     .put("channelCount", s.channelCount)
                     .put("lastUpdate", s.lastUpdate)
                     .put("lastError", s.lastError)
+                    .put("etag", s.etag)
+                    .put("modified", s.modified)
+                    .put("guideFromPlaylist", s.guideFromPlaylist)
             )
         }
         return arr.toString()
@@ -370,7 +347,10 @@ class ChannelRepository(private val context: Context, private val prefs: Prefs) 
                     enabled = o.optBoolean("enabled", true),
                     channelCount = o.optInt("channelCount"),
                     lastUpdate = o.optLong("lastUpdate"),
-                    lastError = o.optString("lastError")
+                    lastError = o.optString("lastError"),
+                    etag = o.optString("etag"),
+                    modified = o.optString("modified"),
+                    guideFromPlaylist = o.optBoolean("guideFromPlaylist")
                 )
             )
         }
@@ -379,9 +359,6 @@ class ChannelRepository(private val context: Context, private val prefs: Prefs) 
 
     companion object {
         const val GROUP_ALL = "全部频道"
-
-        /** 单个播放列表最大字节数，防止异常源打满内存 */
-        private const val MAX_PLAYLIST_BYTES = 8 * 1024 * 1024
 
         /** 老版本内置演示源的固定 id，仅用于升级时清理 */
         private const val LEGACY_BUILTIN_ID = "builtin"
@@ -400,7 +377,5 @@ class ChannelRepository(private val context: Context, private val prefs: Prefs) 
             }
             return out
         }
-
-        private val sdRegex = Regex("""(^|[^A-Za-z0-9])(SD|480[PI]|576[PI]|360[Pp])($|[^A-Za-z0-9])""")
     }
 }

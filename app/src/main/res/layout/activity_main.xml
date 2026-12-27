@@ -3,7 +3,21 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:id="@+id/homeFrame"
     android:background="@drawable/bg_main">
+
+    <io.opentv.live.appearance.SceneView
+        android:id="@+id/personalWall"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:visibility="gone" />
+
+    <io.opentv.live.ui.HomeBackdrop
+        android:id="@+id/homeBackdrop"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no" />
 
     <FrameLayout
         android:id="@+id/content"
@@ -11,19 +25,19 @@
         android:layout_height="match_parent"
         android:paddingTop="64dp" />
 
-    <!-- 导航胶囊：底层是跟随焦点滑动的游标，上层是四项文字 -->
+    <!-- 导航胶囊：底层是跟随焦点滑动的游标，上层是五个页签 -->
     <FrameLayout
         android:id="@+id/navPill"
         android:layout_width="wrap_content"
-        android:layout_height="48dp"
+        android:layout_height="44dp"
         android:layout_gravity="top|center_horizontal"
-        android:layout_marginTop="14dp"
+        android:layout_marginTop="15dp"
         android:background="@drawable/bg_nav_pill"
         android:elevation="6dp"
-        android:paddingStart="5dp"
-        android:paddingTop="5dp"
-        android:paddingEnd="5dp"
-        android:paddingBottom="5dp">
+        android:paddingStart="4dp"
+        android:paddingTop="4dp"
+        android:paddingEnd="4dp"
+        android:paddingBottom="4dp">
 
         <View
             android:id="@+id/navCursor"
@@ -45,13 +59,14 @@
                 android:focusable="true"
                 android:gravity="center"
                 android:orientation="horizontal"
-                android:paddingStart="16dp"
-                android:paddingEnd="16dp">
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp">
 
                 <ImageView
                     android:layout_width="17dp"
                     android:layout_height="17dp"
-                    android:contentDescription="@string/app_name"
+                    android:contentDescription="@null"
+                    android:duplicateParentState="true"
                     android:src="@drawable/ic_nav_channels"
                     app:tint="@color/nav_icon_tint" />
 
@@ -59,7 +74,8 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="7dp"
-                    android:text="频道"
+                    android:text="@string/nav_channels"
+                    android:duplicateParentState="true"
                     android:textColor="@color/nav_label_tint"
                     android:textSize="13sp"
                     android:textStyle="bold" />
@@ -74,13 +90,14 @@
                 android:focusable="true"
                 android:gravity="center"
                 android:orientation="horizontal"
-                android:paddingStart="16dp"
-                android:paddingEnd="16dp">
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp">
 
                 <ImageView
                     android:layout_width="17dp"
                     android:layout_height="17dp"
-                    android:contentDescription="收藏"
+                    android:contentDescription="@null"
+                    android:duplicateParentState="true"
                     android:src="@drawable/ic_nav_favorites"
                     app:tint="@color/nav_icon_tint" />
 
@@ -88,7 +105,39 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="7dp"
-                    android:text="收藏"
+                    android:text="@string/nav_favorites"
+                    android:duplicateParentState="true"
+                    android:textColor="@color/nav_label_tint"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/navRecent"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:layout_marginStart="2dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp">
+
+                <ImageView
+                    android:layout_width="17dp"
+                    android:layout_height="17dp"
+                    android:contentDescription="@null"
+                    android:duplicateParentState="true"
+                    android:src="@drawable/ic_nav_recent"
+                    app:tint="@color/nav_icon_tint" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="7dp"
+                    android:text="@string/nav_recent"
+                    android:duplicateParentState="true"
                     android:textColor="@color/nav_label_tint"
                     android:textSize="13sp"
                     android:textStyle="bold" />
@@ -103,13 +152,14 @@
                 android:focusable="true"
                 android:gravity="center"
                 android:orientation="horizontal"
-                android:paddingStart="16dp"
-                android:paddingEnd="16dp">
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp">
 
                 <ImageView
                     android:layout_width="17dp"
                     android:layout_height="17dp"
-                    android:contentDescription="节目表"
+                    android:contentDescription="@null"
+                    android:duplicateParentState="true"
                     android:src="@drawable/ic_nav_epg"
                     app:tint="@color/nav_icon_tint" />
 
@@ -117,7 +167,8 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="7dp"
-                    android:text="节目表"
+                    android:text="@string/nav_guide"
+                    android:duplicateParentState="true"
                     android:textColor="@color/nav_label_tint"
                     android:textSize="13sp"
                     android:textStyle="bold" />
@@ -132,13 +183,14 @@
                 android:focusable="true"
                 android:gravity="center"
                 android:orientation="horizontal"
-                android:paddingStart="16dp"
-                android:paddingEnd="16dp">
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp">
 
                 <ImageView
                     android:layout_width="17dp"
                     android:layout_height="17dp"
-                    android:contentDescription="设置"
+                    android:contentDescription="@null"
+                    android:duplicateParentState="true"
                     android:src="@drawable/ic_nav_settings"
                     app:tint="@color/nav_icon_tint" />
 
@@ -146,7 +198,8 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="7dp"
-                    android:text="设置"
+                    android:text="@string/nav_settings"
+                    android:duplicateParentState="true"
                     android:textColor="@color/nav_label_tint"
                     android:textSize="13sp"
                     android:textStyle="bold" />
@@ -154,21 +207,39 @@
         </LinearLayout>
     </FrameLayout>
 
-    <!-- 启动 splash：windowBackground 阶段已显示浅色底，这里衔接并加 Bolt IPTV 文字 -->
-    <FrameLayout
-        android:id="@+id/splash"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="@color/bg">
+    <LinearLayout
+        android:id="@+id/brandTitle"
+        android:layout_width="wrap_content" android:layout_height="44dp"
+        android:layout_gravity="top|start" android:layout_marginStart="40dp" android:layout_marginTop="15dp"
+        android:orientation="horizontal" android:gravity="center_vertical">
+        <ImageView android:layout_width="27dp" android:layout_height="27dp" android:src="@drawable/ic_brand"
+            android:contentDescription="@null" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="7dp" android:text="@string/app_name" android:textStyle="bold"
+            android:textColor="@color/text_primary" android:textSize="18sp" />
+    </LinearLayout>
+    <TextClock android:id="@+id/wallClock" android:layout_width="wrap_content" android:layout_height="44dp"
+        android:layout_gravity="top|end" android:layout_marginEnd="40dp" android:layout_marginTop="15dp"
+        android:gravity="center_vertical" android:format12Hour="HH:mm" android:format24Hour="HH:mm"
+        android:fontFamily="sans-serif-medium" android:textSize="17sp" android:textColor="@color/text_primary" />
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:text="Bolt IPTV"
-            android:textColor="@color/accent"
-            android:textSize="48sp"
-            android:textStyle="bold" />
-    </FrameLayout>
-
+    <TextView
+        android:id="@+id/homeNumber"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:background="@drawable/bg_overlay_panel"
+        android:elevation="20dp"
+        android:paddingStart="32dp"
+        android:paddingEnd="32dp"
+        android:paddingTop="17dp"
+        android:paddingBottom="17dp"
+        android:gravity="center"
+        android:maxWidth="480dp"
+        android:maxLines="3"
+        android:ellipsize="end"
+        android:textSize="21sp"
+        android:textStyle="bold"
+        android:textColor="@color/text_primary"
+        android:visibility="gone" />
 </FrameLayout>

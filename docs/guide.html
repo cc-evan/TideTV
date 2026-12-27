@@ -1,0 +1,574 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>潮汐 TV 1.4.1 · 使用指南</title>
+<style>
+:root{--ink:#f7f7fa;--sub:#b8b8c0;--bright:#ffffff;--line:#343439;--base:#08080a;--card:#19191d;--dark:#121214}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:26px}
+body{margin:0;color:var(--ink);background:radial-gradient(ellipse at 84% 3%,#36364875,transparent 34%),linear-gradient(145deg,#16161a,transparent 30%),var(--base);font:16px/1.78 system-ui,"Microsoft YaHei","PingFang SC",sans-serif}
+main,header,footer{max-width:1212px;margin:auto;padding-inline:clamp(18px,4.2vw,52px)}
+a{color:var(--bright);text-underline-offset:5px}button,a{-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;border:none;cursor:pointer;background:transparent}
+:focus-visible{outline:3px solid #79baff;outline-offset:4px}
+::selection{background:#305597;color:#fff}
+header,nav,.brand,.row,.action,.number,.sectionhead{display:flex;align-items:center}
+header{justify-content:space-between;padding-top:28px;padding-bottom:16px}
+nav{gap:28px}nav a{font-size:15px;color:#e4e4e9;text-decoration:none}nav a:hover,.soft:hover{color:var(--bright)}
+.brand{gap:12px;font-size:23px;font-weight:700;letter-spacing:.04em}
+.brand small{font-size:13px;letter-spacing:.02em;color:var(--bright);padding:1px 11px;background:#34343b;border-radius:22px}
+h1,h2,h3,p,figure{margin:0}h1,h2,h3{line-height:1.32}
+h1{font-size:clamp(34px,4.5vw,60px);letter-spacing:-.035em;margin-bottom:12px}
+h2{font-size:clamp(25px,3vw,34px)}h3{font-size:20px}p,figcaption,li{color:var(--sub)}strong{color:var(--ink)}
+.lead{display:flex;gap:24px;align-items:flex-end;justify-content:space-between;margin:52px 0 28px}
+.lead p{font-size:17px}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.action,.soft{line-height:1.4;border-radius:40px;font-size:16px;padding:14px 20px;text-decoration:none;gap:10px;display:inline-flex;justify-content:center;align-items:center}
+.action{background:var(--bright);font-weight:700;color:var(--dark)}
+.action:hover{background:#e4e4e9}
+.soft{border:1px solid #41414b;background:#28282d;color:var(--ink)}
+.watch{display:grid;grid-template-columns:minmax(0,2.75fr) minmax(252px,1fr);align-items:stretch;gap:18px}
+.film{overflow:hidden;border-radius:22px;position:relative;border:1px solid #46464e;background:#050506;display:grid;align-items:center;box-shadow:0 14px 54px #0003}
+video,img{width:100%;display:block}video{aspect-ratio:16/9;max-height:74vh;object-fit:contain;background:#08080b}
+.list,.panel,details,.quick{border:1px solid var(--line);background:var(--card);border-radius:20px}
+.list{padding:10px;display:flex;flex-direction:column;gap:3px}
+.list h3{font-size:14px;color:var(--sub);display:flex;align-items:center;justify-content:space-between;margin:9px 12px 8px;font-weight:500}
+.list button{display:flex;flex:1;align-items:center;gap:14px;min-height:42px;font-size:16px;padding:10px 14px;text-align:start;border-radius:28px}
+.list button time{font-size:14px;line-height:1.3;font-variant-numeric:tabular-nums;color:var(--bright)}
+.list button[aria-current=true]{background:var(--bright);color:var(--dark);font-weight:700}
+.list button[aria-current=true] time{color:var(--dark)}.list button:not([aria-current=true]):hover{background:#2d2d33}
+.list button:disabled{opacity:.55;cursor:default}
+.hint{font-size:14px;margin-top:12px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.hint a{white-space:nowrap}
+#missing{margin-top:14px;padding:14px 18px;border-radius:12px;background:#453a29;color:#ffe8c2}
+#missing[hidden]{display:none}
+section{margin:68px 0}.sectionhead{justify-content:space-between;gap:12px;margin:0 0 24px}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.panel{padding:24px}.panel img{border-radius:12px;aspect-ratio:16/9;object-fit:cover;margin-bottom:19px;border:1px solid #39393f}
+.panel p{margin-top:11px;font-size:15px}.number{font-size:14px;letter-spacing:.12em;font-weight:700;color:var(--bright);margin-bottom:8px}
+.note{border-left:3px solid var(--bright);padding-left:14px;margin-top:20px;font-size:15px}
+.quick{padding:6px 26px 15px}.row{position:relative;min-height:68px;padding:15px 0;gap:26px}
+.row+.row{border-top:1px solid var(--line)}.row p{font-size:16px;color:var(--ink)}
+.binding{display:flex;min-width:194px;align-items:center;gap:7px;color:var(--bright);font-weight:600}
+kbd{display:inline-flex;justify-content:center;align-items:center;font-weight:600;line-height:1.2;font-family:inherit;font-size:15px;border:1px solid #52525d;min-width:36px;min-height:34px;padding:3px 10px;border-radius:9px;background:#29292f;box-shadow:0 3px 0 #0c0c10;color:var(--ink)}
+details{margin-bottom:10px;border-radius:15px}
+summary{cursor:pointer;padding:17px 24px;font-weight:600;list-style:none;display:flex;gap:24px;justify-content:space-between;align-items:center}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";font-size:24px;line-height:1;color:var(--bright)}
+details[open] summary::after{content:"−"}details[open] summary{color:var(--bright)}
+details p{padding:0 24px 20px;max-width:980px}
+footer{padding-bottom:48px}footer p{padding-top:18px;font-size:14px;border-top:1px solid var(--line)}
+footer a{margin-right:20px}#print{padding:10px 18px;font-size:15px}.paper{display:none}
+@media(max-width:900px){.lead{align-items:flex-start;flex-direction:column;margin-top:32px;gap:18px}.watch{grid-template-columns:1fr}.list{display:grid;grid-template-columns:1fr 1fr}.list h3{grid-column:1/-1}.cards{grid-template-columns:1fr}.panel{display:grid;grid-template-columns:34% auto;gap:0 22px;align-items:center}.panel img{grid-row:1/span 3;margin:0}.panel p{margin-top:6px}.number{margin:0}.hint{line-height:1.65}section{margin:48px 0}}
+@media(max-width:650px){header{align-items:flex-start;flex-direction:column;gap:18px;padding-top:22px;padding-bottom:0}nav{gap:20px;flex-wrap:wrap}nav a{font-size:14px}.list{padding:7px}.list button{gap:7px;font-size:14px;padding:9px 7px}.list button time{font-size:12px}.row{flex-direction:column;align-items:flex-start;gap:10px}.binding{min-width:0}.quick{padding:6px 18px}.panel{display:block;padding:19px}.number{margin-block:15px 5px}.action,.soft{padding:12px 16px;font-size:15px}.sectionhead{flex-wrap:wrap;gap:12px}.watch{gap:12px}.film{border-radius:15px}.hint{font-size:13px}.lead p{font-size:15px}.lead{margin-bottom:12px}summary{padding:16px 18px;gap:8px}details p{padding:0 18px 18px}}
+@media(max-width:400px){.list button{flex-direction:column;align-items:start;gap:2px}.actions{flex-direction:column;width:100%}.sectionhead .soft{font-size:14px}.row p{font-size:15px}}
+[hidden]{display:none!important}
+#looks{margin-top:16px;display:flex;flex-direction:column;gap:18px}
+.theme-tabs{align-self:center;display:flex;gap:3px;padding:5px;border:1px solid #ffffff24;border-radius:60px;background:linear-gradient(#35353bca,#242427ca);box-shadow:0 6px 32px #0003}
+.theme-tabs button{font:600 15px/1.3 system-ui,"Microsoft YaHei",sans-serif;padding:10px 23px;border-radius:50px;transition:background .2s,transform .2s}
+.theme-tabs button[aria-pressed=true]{background:white;color:#121214;box-shadow:0 3px 12px #0004}
+.theme-tabs button:hover{transform:scale(1.03)}
+.screen img{background:#101012;aspect-ratio:16/9;object-fit:cover;border-radius:24px;outline:1px solid #ffffff26;box-shadow:0 15px 52px #0004}
+.screen figcaption{text-align:center;padding:18px 6px 0}
+.filmTitle{margin-bottom:22px}
+@media(max-width:650px){.theme-tabs{width:100%}.theme-tabs button{font-size:14px;flex:1;padding:9px 1px}nav{gap:14px}.screen img{border-radius:13px}.screen figcaption{font-size:14px}.filmTitle{font-size:23px}.lead{margin-top:28px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@page{size:A4 portrait;margin:16mm}
+#expand{display:block;width:100%;padding:0;position:relative;cursor:zoom-in;touch-action:pan-y pinch-zoom}
+#expand img{-webkit-user-drag:none}#expand.magnified{overflow:auto;touch-action:auto}#expand.magnified img{width:200%;max-width:none}
+#expand span{position:absolute;bottom:14px;right:14px;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:#161619cc;box-shadow:0 2px 10px #0003;border:1px solid #ffffff35}
+#tour{padding:0;border:1px solid #ffffff26;border-radius:22px;background:#161618;color:#f5f5f7;width:min(1280px,95vw);max-height:96vh}
+#tour video{max-height:calc(96dvh - 68px);width:100%}
+#tour::backdrop{background:#020204dc}
+#tour div{display:flex;align-items:center;justify-content:space-between;padding:8px 14px 8px 20px;font-size:15px}
+#tourClose{background:#fff;color:#101014;font-weight:600;padding:8px 22px;border-radius:25px}
+html:has(#tour[open]){overflow:hidden}
+#viewer{width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#060608f5;color:#f7f7f8}
+#viewer[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:8px;padding:10px max(10px,env(safe-area-inset-right)) 16px}
+#viewer::backdrop{background:#08080bde}
+html:has(#viewer[open]){overflow:hidden}
+#viewer .tools{display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap}
+#viewer .tools button{min-height:42px;min-width:42px;padding:5px 12px;border-radius:32px;background:#29292f}
+#viewer .tools button:hover,#viewer .tools button:focus-visible{background:#fff;color:#101014}
+#viewer strong{font-size:15px;min-width:76px;text-align:center}
+#enlarged{overflow:auto;overscroll-behavior:contain;cursor:zoom-in;touch-action:pan-y pinch-zoom}
+#enlarged img{object-fit:contain;width:100%;height:100%;-webkit-user-drag:none;user-select:none}
+#enlarged.magnified{cursor:zoom-out;touch-action:auto}
+#enlarged.magnified img{width:max(225%,840px);height:auto;min-height:100%;max-width:none}
+#viewer p{text-align:center;font-size:14px;margin:0 auto;max-width:46em}
+@media(max-width:420px){#viewer .tools{gap:5px}#viewer .tools button{padding-inline:8px;font-size:14px}#expand span{bottom:7px;right:7px;width:32px;height:32px}}
+@media(max-height:470px){#viewer[open]{grid-template-rows:auto 1fr;padding-block:4px;gap:4px}#viewer p{display:none}#viewer .tools button{min-height:32px;padding-block:2px;font-size:14px}}
+@media print{
+ #viewer,#tour{display:none!important}
+ html,:root{background:#fff!important;color-scheme:light!important}
+ body,body *{color:#121215!important;background:transparent!important;text-shadow:none!important;box-shadow:none!important}
+ body{print-color-adjust:exact;-webkit-print-color-adjust:exact;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+ header{padding-bottom:12px!important;border-bottom:2px solid #26262a}
+ .sectionhead .actions{display:none}.brand small{padding:0;margin-left:auto;color:#36363b!important}
+ .brand svg{width:33px;height:33px}
+ header,main{display:block;padding:0}nav,footer,main>*:not(#buttons),.sectionhead button{display:none!important}
+ .brand{font-size:20px}.paper{display:block}#buttons{margin:22px 0}
+ .sectionhead{margin-bottom:15px}.sectionhead h2{font-size:29px}
+ .binding{color:#36363b!important}.note strong{color:#36363b!important}
+ .note{padding-left:12px}.quick kbd{background:#f3f3f5!important}
+ .quick{border:1px solid #c0c0c5;padding:4px 18px}.row{flex-direction:row;gap:14px;align-items:center;min-height:60px;padding:13px 0;break-inside:avoid}
+ .row+.row{border-color:#d7d7da}kbd{border:1px solid #747478;min-width:28px;padding-inline:8px}
+ .binding{min-width:155px}.row p,.binding,.note,kbd{font-size:15px}.note{border-color:#505055}
+}
+@media screen {
+ .pairing{display:flex;align-items:center;gap:clamp(28px,5vw,72px);background:radial-gradient(ellipse at 10% 35%,#323138,#19191e 65%);border:1px solid var(--line);border-radius:25px;padding:30px clamp(24px,5vw,70px)}
+ .phone{width:min(22%,214px);border-radius:28px;border:3px solid #505058;box-shadow:0 16px 28px #0006}
+ .pairSteps h3{font-size:clamp(22px,2.3vw,29px);margin-bottom:13px}.pairSteps ol{padding-left:1.5em}.pairSteps li{margin-bottom:.6em}.pairSteps li::marker{color:white;font-weight:650}
+ .controls{margin-top:16px}.controls h3{margin-top:7px}
+ .theme-tabs button{padding-inline:18px}
+ .list button{min-height:39px;font-size:15px;line-height:1.4;padding:7px 12px}
+ .watch{align-items:center}.film{align-self:start;margin-top:4px}
+ .list{max-height:460px;overflow:auto;scrollbar-width:thin;scrollbar-color:#626267 transparent}
+ nav{flex-wrap:wrap}
+ @media(min-width:901px){.list{max-height:min(36.7vw,448px)}.list h3{margin:0;padding:7px 8px 9px;position:sticky;top:-10px;background:var(--card)}}
+ @media(max-width:900px){.theme-tabs button{padding-inline:12px}.list{max-height:none}.controls .panel img{grid-row:1/span 2;margin:0}}
+ @media(max-width:800px){.theme-tabs{border-radius:24px;width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}.theme-tabs button{padding:10px 0}.pairing{align-items:flex-start;padding:20px;gap:20px}.phone{width:30%}nav{gap:14px}}
+ @media(max-width:650px){.sectionhead{gap:14px;flex-wrap:wrap}.pairing{flex-direction:column}.phone{width:min(190px,70%);margin-inline:auto}.controls .panel img{margin-bottom:16px}nav{gap:9px 17px}.list button{font-size:14px;gap:5px}.lead p{font-size:15px}}
+}
+@media print{.quick .row{min-height:54px;padding-block:10px}.note{font-size:14px;line-height:1.62;margin:11px 0}#buttons{margin-bottom:0}.binding{min-width:145px}.row p{line-height:1.55}}
+#crop{color:var(--ink);width:min(1170px,94vw);max-width:96vw;max-height:94dvh;overflow:auto;box-sizing:border-box;padding:clamp(16px,2.7vw,34px);border:1px solid #fff3;border-radius:28px;background:linear-gradient(145deg,#26262c,#111114)}
+#crop::backdrop{background:#030306e0}.cropHead,.editTools,.editOptions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.cropHead{margin-bottom:21px}.cropHead h2{font-size:clamp(20px,2.3vw,30px)}#crop .soft{padding:10px 18px;font-size:15px}
+.editPane{display:grid;grid-template-columns:minmax(0,1fr) minmax(210px,23%);gap:clamp(16px,2.6vw,30px);align-items:center}
+.canvasBox{position:relative;container-type:inline-size;overflow:hidden;border-radius:17px;background:#07070a;box-shadow:0 0 0 1px #ffffff26}
+#picture{width:100%;aspect-ratio:16/9;display:block;cursor:grab;touch-action:none}#picture:focus-visible{outline-offset:-3px}#picture:active{cursor:grabbing}
+.appLayer{--base:8,8,10;pointer-events:none;position:absolute;inset:0;color:white;line-height:1.42;background:linear-gradient(90deg,rgba(var(--base),.89),rgba(var(--base),.74) 47%,rgba(var(--base),.02) 82%),linear-gradient(180deg,rgba(var(--base),.49),transparent 47%,rgba(var(--base),.77))}
+.appLayer.bright{--base:247,247,250;color:#121215}
+.miniTop{position:absolute;top:3.2%;width:91%;left:4.5%;display:flex;align-items:center;justify-content:space-between;font-size:1.72cqw}
+.miniTop span,.miniBody span{background:#81818b50;padding:1cqw 1.8cqw;border-radius:3cqw;font-weight:500}
+.miniBody{position:absolute;left:5.3%;top:30%;font-size:1.75cqw}.miniBody b{font-size:4.2cqw;display:block;margin:1cqw 0}.miniBody em{font-style:normal;line-height:1.8;opacity:.8}
+.miniBody div{display:flex;gap:1.3cqw;margin-top:2.3cqw}.miniBody span{font-size:1.54cqw}.miniBody span:first-child{background:white;color:black}.bright .miniBody span:first-child{background:#17171a;color:white}
+.editOptions{justify-content:flex-start;gap:18px;margin-top:14px;font-size:14px}.editOptions span{margin-left:auto;color:var(--sub)}
+.editRight{display:flex;flex-direction:column;gap:13px}.editRight label{display:flex;justify-content:space-between}.editTools button{flex:1;white-space:nowrap}
+#editMsg,.discreet,.studioNote{font-size:14px;line-height:1.65}.studioNote,.discreet{margin-top:18px}.discreet{border-top:1px solid #ffffff25;padding-top:17px}
+#crop input{accent-color:#f0f0f6}.editRight input[type=range]{width:100%;margin:0;min-height:24px}.editOptions input{vertical-align:-2px}
+#crop .editTools .soft{padding:9px 10px}#crop button:disabled{opacity:.4;cursor:wait}
+@media(max-width:760px){.editPane{grid-template-columns:minmax(0,1fr)}.editRight{gap:9px}.editOptions{gap:12px;font-size:13px}.cropHead{margin-bottom:13px}#crop{border-radius:18px;width:96vw;padding:16px}.discreet{margin-top:14px;font-size:13px}.canvasBox{border-radius:11px}}
+@media(min-width:901px){.watch{grid-template-columns:minmax(0,2.6fr) minmax(268px,1fr)}.list button{font-size:15px;min-height:31px;padding:5px 12px}.list{max-height:unset;gap:2px}.film{align-self:center}.list h3{position:static}}
+@media print{#crop{display:none!important}.row p,.binding,kbd{font-size:15px}.note{font-size:15px;line-height:1.65}.quick .row{min-height:56px}}
+</style>
+</head>
+<body>
+<header>
+ <div class="brand"><svg aria-hidden="true" width="41" height="41" viewBox="0 0 108 108"><rect width="108" height="108" rx="26" fill="#19191c"/><path fill="#f6f6f9" d="M15 63C33 64 40 29 65 29Q81 29 92 43C64 38 64 80 33 80Q19 78 15 63"/><path d="M43 37L71 54L43 71Z" fill="#19191c"/></svg>潮汐 TV <small>v1.4.1</small></div>
+ <nav aria-label="指南导航"><a href="#looks">预览</a><a href="#personal">壁纸</a><a href="#film">视频</a><a href="#begin">安装与导入</a><a href="#buttons">遥控器</a><a href="#faq">常见问题</a></nav>
+</header>
+<main>
+ <div class="lead">
+  <div><h1>潮汐 TV 使用指南</h1><p>从第一张壁纸开始，学会选台、收藏和定制相框。</p></div>
+  <div class="actions"><a class="action" download href="../dist/TideTV-1.4.1.apk">获取电视安装包 ↓</a><a class="soft" id="tourLink" href="../dist/TideTV-1.4.1-look.mp4" aria-haspopup="dialog">▶　30 秒看新外观</a></div>
+ </div>
+ <section id="looks" aria-label="界面预览">
+  <div class="theme-tabs" role="group" aria-label="切换界面预览">
+   <button aria-pressed="true" data-shot="0">海报</button>
+   <button aria-pressed="false" data-shot="1">浅色</button>
+   <button aria-pressed="false" data-shot="2">壁纸</button>
+   <button aria-pressed="false" data-shot="3">相框</button>
+   <button aria-pressed="false" data-shot="4">网格</button>
+   <button aria-pressed="false" data-shot="5">大字</button>
+   <button aria-pressed="false" data-shot="6">节目表</button>
+   <button aria-pressed="false" data-shot="7">播放</button>
+  </div>
+  <figure class="screen">
+   <button id="expand" type="button" aria-label="放大当前电视截图" aria-haspopup="dialog">
+   <img src="screenshots/art-cinema.webp" alt="横向海报用猫咪照片作为自定义频道封面">
+   <img hidden src="screenshots/art-light.webp" alt="明亮环境里的浅色横向海报">
+   <img hidden src="screenshots/art-batch.webp" alt="电视上已收到三份素材，预览窗边猫咪照片">
+   <img hidden src="screenshots/art-glass.webp" alt="全屏显示窗边小猫，左上角是玻璃样式时钟">
+   <img hidden src="screenshots/art-grid.webp" alt="三列网格和六张内置短片封面">
+   <img hidden src="screenshots/art-list.webp" alt="大字频道列表，显示接下来播出的节目">
+   <img hidden src="screenshots/art-epg.webp" alt="节目表显示各台节目和播出时间">
+   <img hidden src="screenshots/art-player.webp" alt="播放器底部给出频道、节目名和进度">
+   <span aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="10" r="6.8"/><path d="M15 15L21 21M7 10H13M10 7V13"/></svg></span>
+   </button>
+   <figcaption id="lookTip" aria-live="polite">在「外观与壁纸 → 显示设置 → 频道布局」切换横向海报。左右选台，向上进入分类和搜索。</figcaption>
+  </figure>
+ </section>
+ <h2 class="filmTitle" id="film">遥控器上手视频</h2>
+ <div class="watch">
+  <div class="film"><video id="movie" controls playsinline preload="metadata" poster="screenshots/art-film.webp" aria-label="潮汐 TV 遥控器上手指南，含中文字幕" src="../dist/TideTV-1.4.1-guide.mp4">请使用本地播放器打开同目录下的 MP4 文件。</video></div>
+  <div class="list" aria-label="视频章节">
+   <h3>选择章节播放 <span>03:40</span></h3>
+   <button data-time="3.6"><time>00:04</time>先试试看</button>
+   <button data-time="22.8"><time>00:23</time>挑选壁纸</button>
+   <button data-time="39.6"><time>00:40</time>手机批量上传</button>
+   <button data-time="61.2"><time>01:01</time>全屏相框与时钟</button>
+   <button data-time="83.6"><time>01:24</time>切换横向海报</button>
+   <button data-time="98.4"><time>01:38</time>自定义频道封面</button>
+   <button data-time="123.2"><time>02:03</time>手机添加频道</button>
+   <button data-time="142.0"><time>02:22</time>选台与收藏</button>
+   <button data-time="165.0"><time>02:45</time>最近观看与定时</button>
+   <button data-time="183.8"><time>03:04</time>查看节目表</button>
+   <button data-time="200.6"><time>03:21</time>按需调整设置</button>
+  </div>
+ </div>
+ <p class="hint"><span>Android TV 模拟器录屏 · 示例地址仅供演示 · 视频已带字幕和按键提示音</span><span><a download href="../dist/TideTV-1.4.1-guide.mp4">保存视频</a>　<a download href="../dist/TideTV-1.4.1-guide.srt">下载 SRT 字幕</a></span></p>
+ <p id="missing" role="status" hidden>请先解压整个交付包，让指南和视频保存在同一文件夹。也可以单独用播放器打开 MP4，或直接阅读下面的步骤。</p>
+ <section id="personal">
+  <div class="sectionhead"><h2>换一张自己的壁纸</h2><div class="actions"><button type="button" class="action" id="tryCrop" aria-haspopup="dialog">预览并裁剪照片</button><a class="soft" download href="../dist/TideTV-1.4.1-samples.zip">下载三份样例 ↓</a></div></div>
+  <div class="pairing">
+   <img class="phone" loading="lazy" src="screenshots/art-upload.webp" alt="手机上传页，可预览和移除照片、动图、视频">
+   <div class="pairSteps">
+    <h3>手机扫码，一次传多张</h3>
+    <p>欢迎页选「外观」。已有频道时按菜单键，或打开「设置 → 外观与壁纸」。选择「手机上传」，让手机和电视连接同一可信网络，再扫描电视上的二维码。</p>
+    <p class="studioNote">竖图想保留人物？用上方「预览并裁剪照片」先试一试，把主体挪到标题旁边。导出的 JPG 可用于电视上传。</p>
+    <ol>
+     <li>选照片、GIF 或短片。点缩略图预览，用「移除」去掉不想要的内容，点「发送到电视」。每次最多 6 项、合计 24 MB。</li>
+     <li>上传成功后在电视上左右预览，按确认键同时应用到两页。也可向下选择「分别设置」，只更换欢迎页或频道页。</li>
+     <li>选「显示设置」调整明暗和裁切。竖拍照片可选「完整显示」。想撤销时，选「跟随频道」并确认。</li>
+    </ol>
+    <p class="note">二维码 5 分钟内有效，成功后失效。使用局域网 HTTP 直传，只在可信网络上扫码。U 盘可通过「本地文件」逐个导入，需要电视装有文件选择器。</p>
+   </div>
+  </div>
+  <div class="cards controls">
+   <article class="panel"><img src="screenshots/art-layout.webp" loading="lazy" alt="显示设置中选中了横向海报"><h3>调布局</h3><p>在壁纸库按菜单键或选「显示设置」。进入「频道布局」，用左右键切换横向海报、网格和大字列表。在「设置」里可以切换深浅色。</p></article>
+   <article class="panel"><img src="screenshots/art-apply.webp" loading="lazy" alt="为一个频道单独换照片"><h3>换频道封面</h3><p>长按频道卡片，选「自定义封面」。选好后按确认键，只对该频道生效。想撤销时选「原始封面」。动图与视频会取静态封面。</p></article>
+   <article class="panel"><img src="screenshots/art-loop.webp" loading="lazy" alt="显示玻璃时钟并开启 15 秒轮播"><h3>打开全屏相框</h3><p>选择「全屏欣赏」或长按首页的外观按钮。左右切图，上下调整轮播间隔。确认键隐藏或显示时钟，菜单键在简约、玻璃、大字间切换。</p></article>
+  </div>
+ </section>
+ <section id="begin">
+  <div class="sectionhead"><h2>从安装到播放</h2></div>
+  <div class="cards">
+   <article class="panel"><img src="screenshots/art-start.webp" loading="lazy" alt="欢迎页有扫码添加、手动导入、离线体验和外观四个入口"><span class="number">01</span><h3>把 APK 装到电视</h3>
+   <p>将 <strong>TideTV-1.4.1.apk</strong> 复制到 U 盘。用 Android 6.0 及以上电视或盒子的文件管理器打开，按系统提示安装。已装同签名的潮汐 TV 1.1.0 至 1.4.0 可直接覆盖升级。</p></article>
+   <article class="panel"><img src="screenshots/art-grid.webp" alt="离线体验提供灯塔、热气球和山间列车等 6 段短片" loading="lazy"><span class="number">02</span><h3>体验遥控器操作</h3>
+   <p>选择<strong>离线体验</strong>，按确认键播放，按上下键换台。播放时按返回键回到频道页，再按两次返回就能退出体验。短片没有声音，退出时会清除体验记录。</p></article>
+   <article class="panel"><img src="screenshots/art-live.webp" alt="导入自己的列表后，电视会展示频道和节目名称" loading="lazy"><span class="number">03</span><h3>添加自己的频道</h3>
+   <p>手机和电视接入同一可信局域网。在电视上选择<strong>扫码添加</strong>，用手机浏览器扫码。粘贴订阅地址、上传 M3U 或 TXT 文件，点<strong>发送到电视</strong>。也能在电视上手动导入。</p></article>
+  </div>
+  <p class="note">应用不提供直播源。请使用自己有权访问的播放列表。电视和手机间使用局域网 HTTP 传输，请勿分享二维码或含凭据的订阅地址。</p>
+ </section>
+ <section id="buttons">
+  <div class="sectionhead"><h2>遥控器速查</h2><div class="actions"><a class="soft" href="../dist/TideTV-1.4.1-keys.pdf" download>下载 PDF</a><button id="print" class="soft" type="button">打印速查卡</button></div></div>
+  <div class="quick">
+   <div class="row"><div class="binding"><kbd>确认</kbd> 短按</div><p>在频道页开始播放。播放时打开侧栏，选台后再按确认。</p></div>
+   <div class="row"><div class="binding"><kbd>确认</kbd> 长按</div><p>在频道上收藏或换封面。在「外观」打开相框。播放时打开选项。</p></div>
+   <div class="row"><div class="binding"><kbd>↑</kbd><kbd>↓</kbd></div><p>播放时换台，相框中调整轮播。按下键进入壁纸库底部操作区。</p></div>
+   <div class="row"><div class="binding"><kbd>←</kbd><kbd>→</kbd></div><p>播放时调音量，侧栏中切分类。在壁纸库和相框里左右切图。</p></div>
+   <div class="row"><div class="binding"><kbd>0</kbd> 到 <kbd>9</kbd></div><p>在首页或播放时输入台号。按确认，或等待自动跳转。</p></div>
+   <div class="row"><div class="binding"><kbd>频道 +</kbd><kbd>频道 −</kbd></div><p>播放时换台。在侧栏可以按页浏览频道或分类。</p></div>
+   <div class="row"><div class="binding"><kbd>菜单</kbd></div><p>菜单键在首页开外观，在壁纸库调显示，在相框换时钟样式。</p></div>
+   <div class="row"><div class="binding"><kbd>返回</kbd></div><p>关闭侧栏或菜单。播放时回频道页，再按回顶部导航。</p></div>
+  </div>
+  <p class="note">没有菜单键？在「设置」中选「外观与壁纸」。播放时长按确认键可设置定时停止，按信息键查看线路和解码器。</p>
+  <div class="paper">
+   <p class="note"><strong>导入频道</strong>　手机和电视连接同一可信网络。选择「扫码添加」，用手机浏览器扫码，发送自己的订阅地址或播放列表。二维码 10 分钟内有效，成功提交一次就失效。</p>
+   <p class="note"><strong>换壁纸</strong>　进入「外观 → 手机上传」。5 分钟内扫码，每次最多 6 项、合计 24 MB。电视上按确认键应用。「分别设置」可单独更换欢迎页或频道页。</p>
+   <p class="note"><strong>调布局</strong>　进入「外观与壁纸 → 显示设置 → 频道布局」，左右选择横向海报、网格或大字列表。打开「减少动态」可暂停动态背景和轮播。</p>
+   <p class="note"><strong>全屏相框</strong>　长按首页的外观按钮。左右切图，上下调轮播，确认键显隐时钟，菜单键换样式。</p>
+   <p class="note"><strong>更多帮助</strong>　打开「设置 → 使用帮助」。请使用自己有权访问的播放列表。</p>
+  </div>
+ </section>
+ <section id="faq">
+  <div class="sectionhead"><h2>常见问题</h2></div>
+  <details><summary>安装包打不开，或者提示安装失败？</summary><p>确认设备运行 Android 6.0 及以上，并允许安装本地 APK。先把压缩包完整解压，再用电视文件管理器打开 APK。三星 Tizen、LG webOS 和 Apple TV 不能直接安装。若签名冲突，请核对旧版本来源，卸载会丢失本机资料。</p></details>
+  <details><summary>照片、动图和视频有哪些限制？</summary><p>图片每张不超过 12 MB、4000 万像素，支持 JPG、PNG、WebP 和 GIF。动态 WebP 需要 Android 9 及以上。HEIC 需 Android 9 及以上并有相应解码器，AVIF 需 Android 12 及以上。若不兼容，可另存为 JPG。视频用 H.264 编码的 MP4，最长 30 秒，最大 24 MB，最高 1080p、30 帧/秒。电视只保存视频轨和静态封面。</p></details>
+  <details><summary>为什么动图不动，或上传后仍是原来的壁纸？</summary><p>上传后需要在电视上按确认键应用。「减少动态」会暂停动态背景和轮播。低内存电视使用视频封面，大动图也可能静止，可改用 640 × 360 GIF。动图最多 360 帧，限制画幅和总解码像素，过大时建议缩短时长或改用 MP4。播放频道或离开首页时会暂停动态壁纸。</p></details>
+  <details><summary>怎样让壁纸轮播，怎样整理相册？</summary><p>先设置一张个人壁纸或内置风景，在「显示设置 → 首页壁纸轮播」选间隔。轮播默认关闭，个人相册、内置风景分开轮播。开启个人轮播会展示相册里的所有内容。跟随频道、纯色与减少动态时暂停。全屏相框的轮播间隔单独设置。</p><p>相册最多 12 项、共 72 MB。壁纸库按上键进入「管理相册」可重命名或删除。删除只移除电视内的副本，并还原使用它的背景与频道封面。清除应用数据或卸载会清空相册，请保留原文件。</p></details>
+  <details><summary>为什么找不到横向海报？</summary><p>窄屏、字体放大后空间不足或内存有限的电视会自动收起横向海报。可选自动网格或大字列表。使用固定壁纸时背景保持选定的图片，想随选台变化请选择「跟随频道」。</p></details>
+  <details><summary>扫码后手机打不开页面？</summary><p>检查手机和电视能否在局域网内互相访问。访客 Wi-Fi 或设备隔离可能导致连不上。保持电视上的扫码窗口打开。添加播放源时可点「手动连接」查看地址。播放源二维码有效期 10 分钟，壁纸上传码 5 分钟。成功提交一次后、关闭窗口或应用进入后台后失效，重新打开即可取新码。</p></details>
+  <details><summary>只有一个视频地址，该怎么添加？</summary><p>扫码后选「订阅地址」，勾选「这是单个频道的视频地址」，填写名称并发送。支持 HTTP、HTTPS 和 RTSP 单播。请填写实际媒体入口，网页分享链接一般无法播放。订阅地址需取消勾选。</p></details>
+  <details><summary>发送成功，为什么没有频道？</summary><p>手机显示成功表示电视已收到资料。电视还需读取播放列表，请等加载结束。如果有错误提示，可选「立即重试」，或进入「管理播放源」检查地址、启用状态和播放源说明。导入本地文件时需使用完整的媒体地址。也可以检查是否开启了频道过滤。</p></details>
+  <details><summary>如何选择外观？</summary><p>在「设置」中开启或关闭「深色模式」。想让频道墙更紧凑，可在「频道列表」里关闭「沉浸式背景」。屏幕较小、系统字体较大或内存受限时，应用会自动简化布局。频道背景使用已有的封面和预览。播放视频壁纸时会暂停频道预览抓帧。</p></details>
+  <details><summary>想大一点的字，或者想打开就继续看？</summary><p>在「设置 → 频道列表」关闭「频道网格视图」即可切换大字列表。开启「记住最近观看」后，再开启「启动时继续观看」。记录只保存在本机，最多保留最近 30 个成功播放的频道，可在「最近」页面清空。</p></details>
+  <details><summary>换台时出现「兼容直连」是什么意思？</summary><p>部分老电视在两路视频解码接管时会有缓冲却不出画面。播放器会在这类电视上直接启动选中的 HLS 频道，无需修改设置。长按确认并打开「播放信息」，可以查看首帧耗时和重试次数。</p></details>
+ <details><summary>播放卡顿、频繁掉线或黑屏怎么办？</summary><p>在「设置」开启「单路播放」，暂停画面预览和下一频道预热。多线路频道可以长按确认键手动切换线路。自动恢复最多尝试两次，之后按确认键再试或按上下键换台。若有声音没画面，请检查播放信息，尝试其他编码或更低分辨率。</p></details>
+  <details><summary>节目表为空，或者节目时间不对？</summary><p>「设置 → 节目单地址」默认跟随订阅，也可以手动填写 XMLTV 或 XMLTV.GZ 地址，再选择「立即更新节目单」。频道名称或 tvg-id 需要与节目单匹配。核对电视时间和时区。节目表显示今天起七天，实际内容取决于来源。</p></details>
+  <details><summary>定时停止会让电视关机吗？</summary><p>不会。播放时长按确认键，选择「定时停止」，可设 15、30、60 或 90 分钟。到点停止播放并返回频道页。要取消，请再打开同一菜单选择「关闭定时」。</p></details>
+ </section>
+</main>
+<dialog id="crop" aria-labelledby="cropTitle">
+ <div class="cropHead"><h2 id="cropTitle">裁一张电视壁纸</h2><button id="closeCrop" class="soft" type="button" autofocus>关闭</button></div>
+ <div class="editPane">
+  <div class="editLeft">
+   <div class="canvasBox">
+    <canvas width="1920" height="1080" tabindex="0" id="picture" aria-label="16 比 9 壁纸预览，拖动或按方向键调整位置"></canvas>
+    <div class="appLayer" aria-hidden="true">
+     <div class="miniTop"><b>潮汐 TV</b><span>频道　 收藏　 最近　 节目表　 设置</span><b>09:41</b></div>
+     <div class="miniBody"><small>欢迎使用潮汐 TV</small><b>添加播放列表</b><em>手机和电视连上同一网络后，用手机扫码。<br>填入订阅地址，或上传 M3U、TXT 文件。</em>
+      <div><span>扫码添加</span><span>手动导入</span><span>离线体验</span><span>外观</span></div>
+     </div>
+    </div>
+   </div>
+   <div class="editOptions"><label><input type="checkbox" id="showUI" checked> 首页参考</label><label><input type="checkbox" id="brightUI"> 浅色</label><span>16 ∶ 9</span></div>
+  </div>
+  <div class="editRight">
+   <button type="button" class="soft" id="chooseArt">选择本机照片</button>
+   <input type="file" id="localArt" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif" hidden>
+   <p id="editMsg" aria-live="polite">先用小猫试一试。拖动照片或按方向键移动主体。</p>
+   <label for="scaleArt">缩放 <output id="scaleValue">100%</output></label>
+   <input id="scaleArt" type="range" min="100" max="300" value="100" step="1">
+   <div class="editTools"><button type="button" class="soft" id="turnArt">旋转 90°</button><button type="button" class="soft" id="resetArt">居中复位</button></div>
+   <button type="button" class="action" id="saveArt">保存 JPG 壁纸</button>
+  </div>
+ </div>
+ <p class="discreet">仅在当前浏览器处理，关闭后清空。首页文字和遮罩只供参考。保存为 1920 × 1080 静态 JPG 后，可用电视的「手机上传」或「本地文件」导入。</p>
+ <img hidden id="starterArt" alt="" src="samples/window-cat.jpg">
+</dialog>
+<dialog id="tour" aria-label="30 秒外观演示">
+ <video id="clip" controls playsinline preload="none" aria-label="潮汐 TV 全屏演示，展示横向海报、动态壁纸、相框和深浅色模式"></video>
+ <div><a href="../dist/TideTV-1.4.1-look.mp4" download>保存演示视频</a>
+ <button type="button" id="tourClose" autofocus>关闭</button></div>
+</dialog>
+<dialog id="viewer" aria-labelledby="viewTitle">
+ <div class="tools">
+  <button type="button" id="before" aria-label="上一张">←</button>
+  <strong id="viewTitle" aria-live="polite"></strong>
+  <button type="button" id="after" aria-label="下一张">→</button>
+  <button type="button" id="magnify" aria-pressed="false">放大</button>
+  <button type="button" id="done" autofocus>关闭</button>
+ </div>
+ <div id="enlarged"></div>
+ <p id="viewTip"></p>
+</dialog>
+<footer><p>潮汐 TV 1.4.1　·　基于 Aaron Huang 的 Bolt IPTV v1.0.1 修改　·　GPLv3<br>
+<a href="../dist/TideTV-1.4.1-source.zip" download>获取对应源码</a><a href="https://github.com/AaronHvang/Bolt-IPTV/tree/v1.0.1" target="_blank" rel="noopener noreferrer">查看原项目</a><a href="#film">回到视频 ↑</a></p></footer>
+<script>
+const tips=["在「外观与壁纸 → 显示设置 → 频道布局」切换横向海报。左右选台，向上进入分类和搜索。", "进入「设置」关闭深色模式。放映照片时仍会保留原来的色彩。", "左右预览壁纸，确认键保存。向下选「分别设置」可单独改变欢迎页或频道页。", "长按首页「外观」直接打开。左右切图，上下控制轮播，菜单换时钟样式，确认键隐藏或显示时钟。", "自动布局会适配电视宽度。也可在「显示设置」中选 3、4、5 列，单独显示或隐藏台号与节目名。", "在「频道布局」切换为大字列表。标题更大，右侧可查看下一档节目。", "左右查看时间轴，上下选择频道。可在顶部查看后续几天的节目。", "按上下键换台。短按确认键打开侧栏，长按确认键显示播放选项。"]
+const previews=[...document.querySelectorAll('.screen img')]
+const themes=[...document.querySelectorAll('button[data-shot]')]
+let selected=0
+const viewer=document.getElementById('viewer')
+const enlarged=document.getElementById('enlarged')
+const expand=document.getElementById('expand')
+const magnify=document.getElementById('magnify')
+function zoom(value){
+ enlarged.classList.toggle('magnified',value)
+ magnify.textContent=value?'还原':'放大'
+ magnify.setAttribute('aria-pressed',String(value))
+ enlarged.scrollLeft=0
+ enlarged.scrollTop=0
+}
+function showPreview(i){
+ selected=i
+ if(viewer.open){
+  const shot=previews[i].cloneNode(false)
+  shot.hidden=false
+  enlarged.replaceChildren(shot)
+  document.getElementById('viewTitle').textContent=(i+1)+' / '+themes.length+' '+themes[i].textContent
+  document.getElementById('viewTip').textContent=tips[i]
+  zoom(false)
+ }
+ themes.forEach((b,n)=>b.setAttribute('aria-pressed',String(n===i)))
+ previews.forEach((img,n)=>img.hidden=n!==i)
+ document.getElementById('lookTip').textContent=tips[i]
+}
+themes.forEach((b,i)=>{
+ b.addEventListener('click',()=>showPreview(i))
+ b.addEventListener('keydown',event=>{
+  if(!['ArrowLeft','ArrowRight'].includes(event.key))return
+  event.preventDefault()
+  const next=(i+(event.key==='ArrowLeft'?-1:1)+themes.length)%themes.length
+  themes[next].focus();showPreview(next)
+ })
+})
+const shift=offset=>showPreview((selected+offset+themes.length)%themes.length)
+document.getElementById('before').onclick=()=>shift(-1)
+document.getElementById('after').onclick=()=>shift(1)
+document.getElementById('done').onclick=()=>viewer.close()
+viewer.addEventListener('close',()=>{enlarged.replaceChildren();expand.focus({preventScroll:true})})
+viewer.addEventListener('keydown',e=>{
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+  e.preventDefault()
+  shift(e.key==='ArrowRight'?1:-1)
+ }
+})
+magnify.onclick=enlarged.onclick=()=>zoom(!enlarged.classList.contains('magnified'))
+expand.onclick=()=>{
+ if(typeof viewer.showModal!=='function'){expand.classList.toggle('magnified');return}
+ viewer.showModal()
+ showPreview(selected)
+}
+for(const el of [expand,enlarged]){
+ let origin
+ el.addEventListener('touchstart',e=>{
+  origin=(e.touches.length===1&&!el.classList.contains('magnified'))?e.touches[0]:null
+ },{passive:true})
+ el.addEventListener('touchcancel',()=>{origin=null})
+ el.addEventListener('touchend',e=>{
+  if(!origin)return
+  const dx=e.changedTouches[0].clientX-origin.clientX,dy=e.changedTouches[0].clientY-origin.clientY
+  origin=null
+  if(Math.abs(dx)>42&&Math.abs(dx)>Math.abs(dy)*1.4){
+   if(e.cancelable)e.preventDefault()
+   shift(dx<0?1:-1)
+  }
+ },{passive:false})
+}
+const player=document.getElementById('movie')
+const tour=document.getElementById('tour')
+const clip=document.getElementById('clip')
+const tourLink=document.getElementById('tourLink')
+tourLink.addEventListener('click',event=>{
+ if(typeof tour.showModal!=='function'||event.ctrlKey||event.metaKey||event.shiftKey)return
+ event.preventDefault()
+ player.pause()
+ tour.showModal()
+ if(!clip.src)clip.src=tourLink.href
+ clip.currentTime=0
+ clip.play().catch(()=>{})
+})
+document.getElementById('tourClose').onclick=()=>{clip.pause();tour.close()}
+tour.addEventListener('cancel',()=>clip.pause())
+tour.addEventListener('close',()=>{clip.pause();tourLink.focus({preventScroll:true})})
+const buttons=Array.from(document.querySelectorAll('button[data-time]'))
+const missing=document.getElementById('missing')
+function highlight(){
+ let current=buttons[0]
+ for(const b of buttons)if(player.currentTime+.01>=Number(b.dataset.time))current=b
+ if(current.getAttribute('aria-current')!=='true'){
+  for(const b of buttons)b.setAttribute('aria-current',String(b===current))
+  const list=current.parentElement
+  if(list.scrollHeight>list.clientHeight+1){
+    const dy=current.getBoundingClientRect().top-list.getBoundingClientRect().top
+    if(dy<43||dy+current.offsetHeight>list.clientHeight-8)list.scrollTop+=dy-list.clientHeight*.42
+  }
+ }
+}
+for(const b of buttons)b.addEventListener('click',()=>{
+ player.currentTime=Number(b.dataset.time)
+ highlight()
+ player.play().catch(()=>{if(player.error)showMissing()})
+ if(window.innerWidth<901)player.scrollIntoView({block:'center'})
+})
+function showMissing(){
+ missing.hidden=false
+ for(const b of buttons)b.disabled=true
+}
+if(player.error)showMissing()
+player.addEventListener('error',showMissing)
+player.addEventListener('timeupdate',highlight)
+player.addEventListener('seeked',highlight)
+document.getElementById('print').addEventListener('click',()=>window.print())
+highlight()
+
+// The cropper is local-only. The home overlay is a DOM sibling, never drawn to the export surface.
+;(()=>{
+ const get=id=>document.getElementById(id)
+ const dialog=get('crop'),canvas=get('picture'),ctx=canvas.getContext('2d',{alpha:false})
+ const file=get('localArt'),scale=get('scaleArt'),choice=get('chooseArt'),save=get('saveArt')
+ const overlay=dialog.querySelector('.appLayer'),msg=get('editMsg')
+ const W=canvas.width,H=canvas.height
+ let source=null,angle=0,x=0,y=0,drag=null,version=0,frame=0,url=''
+ function syncSkin(){
+    overlay.hidden=!get('showUI').checked
+    overlay.classList.toggle('bright',get('brightUI').checked)
+ }
+ for(const id of ['showUI','brightUI'])get(id).onchange=syncSkin
+ function draw(){
+   frame=0
+   if(!source)return
+   const w=source.naturalWidth,h=source.naturalHeight
+   const horiz=angle%2===0,sw=horiz?w:h,sh=horiz?h:w
+   const ratio=Math.max(W/sw,H/sh)*(Number(scale.value)/100)
+   const bx=Math.max((ratio*sw-W)/2,0),by=Math.max((ratio*sh-H)/2,0)
+   x=Math.min(bx,Math.max(-bx,x));y=Math.min(by,Math.max(-by,y))
+   ctx.fillStyle='#101014';ctx.fillRect(0,0,W,H)
+   ctx.save()
+   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high'
+   ctx.translate(W/2+x,H/2+y);ctx.rotate(angle*Math.PI/2)
+   ctx.drawImage(source,-w*ratio/2,-h*ratio/2,w*ratio,h*ratio)
+   ctx.restore()
+   get('scaleValue').value=scale.value+'%'
+ }
+ function redraw(){
+   if(!frame)frame=requestAnimationFrame(draw)
+ }
+ function clearLink(){if(url)URL.revokeObjectURL(url);url=''}
+ function enable(b){
+   for(const button of [save,get('resetArt'),get('turnArt'),scale])button.disabled=!b
+ }
+ function reset(){
+   x=y=angle=0;scale.value='100';draw()
+ }
+ async function loadPhoto(f){
+   const id=++version
+   enable(false)
+   let candidate=''
+   try{
+    if(f&&(!f.size||f.size>32*1048576))throw Error('请选择 32 MB 以内的静态图片。')
+    if(f&&(!/^image\/(png|jpeg|avif|webp|heic|heif)$/i.test(f.type)&&!/\.(jpe?g|png|webp|heic|heif|avif)$/i.test(f.name)))throw Error('请选择 JPG、PNG 或其他受支持的静态照片。')
+    const im=f?new Image():get('starterArt')
+    if(f){candidate=URL.createObjectURL(f);im.src=candidate}
+    await im.decode()
+    if(version!==id||!dialog.open)return
+    const w=im.naturalWidth,h=im.naturalHeight
+    if(!w||!h||w*h>65000000||w>16384||h>16384)throw Error('图片尺寸太大，请先缩小到 6500 万像素以内。')
+    clearLink()
+    source=im;url=candidate;candidate=''
+    msg.textContent=(f?w+' × '+h+'。':'先用小猫试一试。')+'拖动或用方向键移动主体，调整缩放后留出标题位置。'
+    reset()
+   }catch(error){
+     if(id===version)msg.textContent=error.name==='Error'?error.message:'浏览器无法读取这张照片，请换用 JPG。'
+   }finally{
+     if(candidate)URL.revokeObjectURL(candidate)
+     if(id===version)enable(!!source)
+   }
+ }
+ get('tryCrop').onclick=()=>{
+    player.pause()
+    dialog.showModal();dialog.scrollTop=0
+    get('showUI').checked=true;get('brightUI').checked=false;syncSkin()
+    loadPhoto(null)
+ }
+ choice.onclick=()=>file.click()
+ file.onchange=()=>{const f=file.files[0];file.value='';if(f)loadPhoto(f)}
+ scale.oninput=redraw
+ get('resetArt').onclick=reset
+ get('turnArt').onclick=()=>{angle=(angle+1)%4;x=y=0;draw()}
+ canvas.onpointerdown=e=>{
+   if(!source||drag||e.button!==0)return
+   drag={id:e.pointerId,px:e.clientX,py:e.clientY,ox:x,oy:y}
+   canvas.setPointerCapture(e.pointerId)
+ }
+ canvas.onpointermove=e=>{
+   if(!drag||drag.id!==e.pointerId)return
+   const r=canvas.getBoundingClientRect()
+   x=drag.ox+(e.clientX-drag.px)*W/r.width
+   y=drag.oy+(e.clientY-drag.py)*H/r.height
+   redraw()
+ }
+ canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=()=>{drag=null}
+ canvas.onkeydown=e=>{
+   if(!e.key.startsWith('Arrow'))return
+   e.preventDefault()
+   const step=e.shiftKey?100:20
+   if(e.key==='ArrowLeft')x-=step
+   if(e.key==='ArrowRight')x+=step
+   if(e.key==='ArrowDown')y+=step
+   if(e.key==='ArrowUp')y-=step
+   redraw()
+ }
+ save.onclick=()=>{
+   if(!source||save.disabled)return
+   const id=version
+   draw();save.disabled=true
+   canvas.toBlob(blob=>{
+     if(id!==version||!dialog.open)return
+     save.disabled=false
+     if(!blob){msg.textContent='无法保存，请尝试其他浏览器。';return}
+     const link=document.createElement('a')
+     const uri=URL.createObjectURL(blob)
+     link.href=uri;link.download='TideTV-wallpaper.jpg'
+     dialog.append(link);link.click();link.remove()
+     setTimeout(()=>URL.revokeObjectURL(uri),30000)
+     msg.textContent='已生成 JPG，可用电视「手机上传」选择保存的照片。'
+   },'image/jpeg',.94)
+ }
+ get('closeCrop').onclick=()=>dialog.close()
+ dialog.onclose=()=>{
+   ++version;drag=null;source=null
+   if(frame)cancelAnimationFrame(frame)
+   frame=0;file.value='';clearLink()
+   ctx.clearRect(0,0,W,H);get('tryCrop').focus({preventScroll:true})
+ }
+})()
+</script>
+</body>
+</html>

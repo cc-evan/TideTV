@@ -1,66 +1,77 @@
+// TideTV 修改版，2026-12-27。基于 Aaron Huang 的 Bolt IPTV v1.0.1。
 package io.opentv.live.ui
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.os.Handler
+import android.os.Looper
 import android.util.LruCache
 import io.opentv.live.App
 import java.io.File
+import java.util.concurrent.Executors
 
-/**
- * 频道预览图仓库：抓到的首帧存在 files/previews 下，内存再缓存一份。
- * 播放源没有台标时，卡片小窗口用这里的真实画面做预览。
- */
+/** 主线程只查内存。单个 IO 线程串行读写 JPEG，避免读取尚未写完的文件。 */
 object PreviewStore {
-
-    const val WIDTH = 320
-    const val HEIGHT = 180
-
-    /** 预览图有效期：超过 24 小时会重新抓一帧替换 */
+    // 每个频道仍只抓一次，较大的屏幕直接复用同一张清晰预览。
+    private val highDetail = App.get().capacity.fetchers > 1
+    val WIDTH = if (highDetail) 512 else 320
+    val HEIGHT = WIDTH * 9 / 16
     private const val VALIDITY_MS = 24L * 60 * 60 * 1000
-
-    private val memory = object : LruCache<String, Bitmap>(6 * 1024 * 1024) {
-        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    private const val MAX_FILES = 400
+    private val memory = object : LruCache<String, Bitmap>((if (highDetail) 8 else 5) * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
-    private val failed = HashSet<String>()
+    private val failed = LruCache<String, Long>(512)
+    private val timestamps = LruCache<String, Long>(1024)
+    private val io = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+    private val dir by lazy { File(App.get().cacheDir, "previews").apply { mkdirs() } }
+    private var writes = 0
 
-    private val dir: File by lazy { File(App.get().filesDir, "previews") }
+    // 大背景命中内存才取图，避免快速移动焦点时插入额外磁盘与网络工作。
+    fun peek(id: String): Bitmap? = memory.get(id)
 
-    /** 取已生成的预览图；超过有效期也先返回旧图，等后台抓好再替换 */
-    fun get(id: String): Bitmap? {
-        memory.get(id)?.let { return it }
-        val file = File(dir, "$id.jpg")
-        if (!file.exists()) return null
-        val bitmap = runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull() ?: return null
-        memory.put(id, bitmap)
-        return bitmap
-    }
-
-    /** 是否还有效（文件存在且未超过 24 小时） */
-    fun has(id: String): Boolean {
-        val file = File(dir, "$id.jpg")
-        if (!file.exists()) return false
-        return System.currentTimeMillis() - file.lastModified() < VALIDITY_MS
-    }
-
-    fun put(id: String, source: Bitmap) {
-        val scaled = if (source.width == WIDTH && source.height == HEIGHT) {
-            source
-        } else {
-            Bitmap.createScaledBitmap(source, WIDTH, HEIGHT, true)
-        }
-        memory.put(id, scaled)
-        runCatching {
-            dir.mkdirs()
-            File(dir, "$id.jpg").outputStream().use {
-                scaled.compress(Bitmap.CompressFormat.JPEG, 82, it)
+    fun load(id: String, ready: (Bitmap?) -> Unit) {
+        memory.get(id)?.let { ready(it); return }
+        if (timestamps.get(id) == 0L) { ready(null); return }
+        io.execute {
+            val file = File(dir, "$id.jpg")
+            val stamp = file.lastModified()
+            val decoded = if (stamp > 0L) BitmapFactory.decodeFile(file.path) else null
+            main.post {
+                val latest = memory.get(id)
+                if (latest == null) {
+                    timestamps.put(id, if (decoded == null) 0L else stamp)
+                    if (decoded != null) memory.put(id, decoded)
+                }
+                ready(latest ?: decoded)
             }
         }
     }
 
-    /** 本次运行内抓帧失败的频道不再反复重试，避免一直占用带宽 */
-    fun isFailed(id: String): Boolean = failed.contains(id)
+    fun has(id: String): Boolean {
+        val time = timestamps.get(id) ?: return false
+        return System.currentTimeMillis() - time in 0 until VALIDITY_MS
+    }
+
+    fun put(id: String, bitmap: Bitmap) {
+        memory.put(id, bitmap)
+        timestamps.put(id, System.currentTimeMillis())
+        io.execute {
+            runCatching {
+                File(dir, "$id.jpg").outputStream().buffered().use {
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 82, it)
+                }
+                if (++writes % 32 == 1) dir.listFiles()?.sortedByDescending { it.lastModified() }
+                    ?.drop(MAX_FILES)?.forEach { it.delete() }
+            }
+        }
+    }
+
+    fun isFailed(id: String): Boolean =
+        System.currentTimeMillis() - (failed.get(id) ?: 0L) in 0 until 300_000L
 
     fun markFailed(id: String) {
-        failed.add(id)
+        failed.put(id, System.currentTimeMillis())
     }
 }

@@ -17,13 +17,23 @@ import java.util.Locale
 
 object Ui {
 
+    fun compact(context: Context): Boolean = context.resources.configuration.let {
+        it.screenWidthDp < 790 * it.fontScale.coerceIn(1f, 1.35f) || it.screenHeightDp < 420
+    }
+
     fun dp(context: Context, value: Float): Float =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, context.resources.displayMetrics)
 
     fun dpi(context: Context, value: Float): Int = dp(context, value).toInt()
 
-    fun hhmm(millis: Long): String =
-        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(millis))
+    // UI 时间格式化只在主线程执行，避免频道墙每次绑定都创建格式化器。
+    private val timeFormatter = SimpleDateFormat("HH:mm", Locale.CHINA)
+
+    fun hhmm(millis: Long): String {
+        val zone = java.util.TimeZone.getDefault()
+        if (timeFormatter.timeZone.id != zone.id) timeFormatter.timeZone = zone
+        return timeFormatter.format(Date(millis))
+    }
 
     fun dateLabel(millis: Long): String =
         SimpleDateFormat("M月d日 EEE", Locale.CHINA).format(Date(millis))
@@ -34,35 +44,24 @@ object Ui {
         cornerRadius = radius
     }
 
-    /** 台标底色：按频道名生成稳定的颜色 */
-    fun logoBackground(context: Context, name: String): GradientDrawable {
-        val palette = intArrayOf(
-            0xFF1D5C80.toInt(), 0xFF2A6E5C.toInt(), 0xFF694F86.toInt(),
-            0xFF7A4A38.toInt(), 0xFF2C5D9B.toInt(), 0xFF8A5A2B.toInt(),
-            0xFF39636F.toInt(), 0xFF6B3B54.toInt()
-        )
-        val color = palette[(name.hashCode() and Int.MAX_VALUE) % palette.size]
-        return rounded(color, dp(context, 8f))
-    }
-
+    // 画面与台标保持原色。没有预览时只做克制的冷暖区分。
     private val thumbPalette = arrayOf(
-        intArrayOf(0xFF89A7C2.toInt(), 0xFF4B6C8C.toInt()),
-        intArrayOf(0xFF93AE9B.toInt(), 0xFF587E68.toInt()),
-        intArrayOf(0xFFB79E86.toInt(), 0xFF87654A.toInt()),
-        intArrayOf(0xFF9A9AC0.toInt(), 0xFF66669B.toInt()),
-        intArrayOf(0xFFB79B9B.toInt(), 0xFF8A5F66.toInt()),
-        intArrayOf(0xFF87AAA6.toInt(), 0xFF527B77.toInt()),
-        intArrayOf(0xFFA9A08B.toInt(), 0xFF7A6F55.toInt()),
-        intArrayOf(0xFF8C9EB8.toInt(), 0xFF5D6E8C.toInt())
+        intArrayOf(0xFF65677B.toInt(), 0xFF252734.toInt()),
+        intArrayOf(0xFF555E71.toInt(), 0xFF20242E.toInt()),
+        intArrayOf(0xFF816D68.toInt(), 0xFF2A2323.toInt()),
+        intArrayOf(0xFF6B6075.toInt(), 0xFF27212F.toInt()),
+        intArrayOf(0xFF575961.toInt(), 0xFF212225.toInt()),
+        intArrayOf(0xFF646373.toInt(), 0xFF25252F.toInt())
     )
 
-    /** 全站统一圆角半径（与顶部导航游标一致） */
-    const val CORNER_DP = 16f
+    const val CORNER_DP = 11f
 
-    /** 频道缩略图占位渐变：按频道名生成稳定的双色块 */
+    fun logoBackground(context: Context, name: String): GradientDrawable =
+        thumbBackground(context, name)
+
     fun thumbBackground(context: Context, name: String): GradientDrawable {
         val pair = thumbPalette[(name.hashCode() and Int.MAX_VALUE) % thumbPalette.size]
-        return GradientDrawable(GradientDrawable.Orientation.BR_TL, pair).apply {
+        return GradientDrawable(GradientDrawable.Orientation.TL_BR, pair).apply {
             cornerRadius = dp(context, CORNER_DP)
         }
     }
@@ -79,12 +78,22 @@ object Ui {
         view.invalidateOutline()
     }
 
-    /** 台标文字缩写：CCTV-1综合 -> C1，广东卫视 -> 广东卫 */
+    /** 无预览时优先显示易识别的台名或地区名。 */
+    private val station = Regex("""(?i)cctv[-\s]?(4k|8k|\d+\+?)""")
+    private val spaces = Regex("""\s+""")
+
+    private val trailingChannelNumber = Regex("""\s+\d{3,}$""")
+    private val stationType = Regex("""(?:卫视|频道|电视台)$""")
+
     fun shortName(name: String): String {
-        val cctv = Regex("""(?i)cctv[-\s]?(\d+\+?|4k|8k)""").find(name)
+        val cctv = station.find(name)
         if (cctv != null) return "C" + cctv.groupValues[1].uppercase(Locale.ROOT)
-        val clean = name.trim().replace(Regex("""\s+"""), "")
-        return if (clean.length <= 3) clean else clean.take(3)
+        val title = displayName(name)
+        val clean = title.replace(trailingChannelNumber, "").replace(spaces, "")
+        val label = clean.replace(stationType, "").ifBlank { clean }
+        // 使用码点边界，避免截断生僻汉字或其他非 BMP 字符。
+        val count = label.codePointCount(0, label.length)
+        return if (count <= 3) label else label.substring(0, label.offsetByCodePoints(0, 3))
     }
 
     fun chip(context: Context, label: String): TextView {
@@ -94,7 +103,7 @@ object Ui {
                 intArrayOf(android.R.attr.state_selected),
                 intArrayOf()
             ),
-            intArrayOf(0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt(), 0xFF4B5563.toInt())
+            intArrayOf(context.getColor(R.color.on_accent), context.getColor(R.color.on_selected), context.getColor(R.color.text_primary))
         )
         return TextView(context).apply {
             text = label
@@ -124,7 +133,7 @@ object Ui {
                         intArrayOf(android.R.attr.state_focused),
                         intArrayOf()
                     ),
-                    intArrayOf(0xFFFFFFFF.toInt(), 0xFF3C4450.toInt())
+                    intArrayOf(context.getColor(R.color.on_accent), context.getColor(R.color.text_primary))
                 )
             )
             setBackgroundResource(R.drawable.bg_player_action)
@@ -157,12 +166,34 @@ object Ui {
             )
         }
 
-    fun focusScale(view: View, scale: Float = 1.03f) {
-        view.setOnFocusChangeListener { v, hasFocus ->
-            val s = if (hasFocus) scale else 1f
-            v.animate().scaleX(s).scaleY(s).setDuration(140).start()
-            v.elevation = if (hasFocus) dp(v.context, 10f) else 0f
+    fun focusScale(view: View, scale: Float = 1.04f, onFocus: (() -> Unit)? = null) {
+        // 复用刚失焦的卡片时不能把旧的缩放和阴影带到屏幕另一端。
+        view.animate().cancel()
+        view.scaleX = if (view.isFocused && !io.opentv.live.App.get().album.reduceMotion) scale else 1f
+        view.scaleY = view.scaleX
+        val shadow = dp(view.context, if (view.resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_NIGHT_MASK ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES) 10f else 5f)
+        view.elevation = if (view.isFocused) shadow else 0f
+        view.setOnFocusChangeListener { v, active ->
+            val target = if (active && !io.opentv.live.App.get().album.reduceMotion) scale else 1f
+            v.animate().cancel()
+            v.animate().scaleX(target).scaleY(target)
+                .setInterpolator(android.view.animation.DecelerateInterpolator(1.5f))
+                .setDuration(if (active) 180L else 145L).start()
+            v.elevation = if (active) shadow else 0f
+            if (active) onFocus?.invoke()
         }
+    }
+
+    fun enterOverlay(view: View, offsetX: Float, offsetY: Float) {
+        view.animate().cancel()
+        if (io.opentv.live.App.get().capacity.limited || io.opentv.live.App.get().album.reduceMotion) return
+        view.alpha = .62f
+        view.translationX = dp(view.context, offsetX)
+        view.translationY = dp(view.context, offsetY)
+        view.animate().alpha(1f).translationX(0f).translationY(0f)
+            .setDuration(170L).setInterpolator(android.view.animation.DecelerateInterpolator(1.5f)).start()
     }
 
     fun parseColor(hex: String): Int = Color.parseColor(hex)

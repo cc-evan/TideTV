@@ -1,3 +1,4 @@
+// TideTV 修改版，2026-12-27。基于 Aaron Huang 的 Bolt IPTV v1.0.1。
 package io.opentv.live.ui
 
 import android.app.AlertDialog
@@ -5,7 +6,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.view.LayoutInflater
+import android.view.KeyEvent
 import android.view.View
+import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -16,18 +19,31 @@ import androidx.recyclerview.widget.RecyclerView
 import io.opentv.live.App
 import io.opentv.live.R
 import io.opentv.live.data.Channel
+import io.opentv.live.appearance.ArtPolicy
+import io.opentv.live.appearance.GalleryActivity
+import io.opentv.live.appearance.Scene
+import io.opentv.live.appearance.SceneView
 
 /**
- * 频道页：顶部标题 + 分类下拉 + 搜索/随机/刷新，下方为 4 列缩略图网格。
+ * 频道页：按场景呈现全部、收藏和最近观看。离线体验仅在用户主动选择后启动。
  */
-class ChannelListView(context: Context) : LinearLayout(context) {
+class ChannelListView @JvmOverloads constructor(
+    context: Context, private val backdrop: HomeBackdrop? = null
+) : LinearLayout(context) {
 
     var onPlay: ((Channel) -> Unit)? = null
     var onRefreshRequest: (() -> Unit)? = null
+    var onEnterContent: (() -> Unit)? = null
+    var onScan: (() -> Unit)? = null
     var onOpenSources: (() -> Unit)? = null
+    var onDemo: ((Boolean) -> Unit)? = null
+    var onSettings: (() -> Unit)? = null
+    var onAllChannels: (() -> Unit)? = null
 
     private val repo = App.get().channels
     private val prefs = App.get().prefs
+    private val album = App.get().album
+    internal var personalWall: SceneView? = null
 
     private val channelList: RecyclerView
     private val title: TextView
@@ -47,7 +63,37 @@ class ChannelListView(context: Context) : LinearLayout(context) {
 
     private var selectedKey = KEY_ALL
     private var favoritesOnly = false
-    private var autoFocusDone = false
+    private var recentOnly = false
+    val selectedGroup: String? get() = selectedKey.takeIf { it != KEY_ALL }
+    private var search = ""
+    private var channelGroup = KEY_ALL
+    private var foreground = false
+    private var refreshing = false
+    private val canRetry: Boolean
+        get() = !refreshing && !repo.inDemo && !repo.hasUnfilteredChannels &&
+            repo.sources.any { it.enabled && it.lastError.isNotBlank() }
+
+    fun showUpdate(busy: Boolean) {
+        if (refreshing == busy) return
+        refreshing = busy
+        val icon = findViewById<View>(R.id.btnRefresh)
+        if (busy) {
+            icon.startAnimation(android.view.animation.RotateAnimation(
+                0f, 360f, 1, 0.5f, 1, 0.5f
+            ).apply {
+                duration = 1100
+                repeatCount = android.view.animation.Animation.INFINITE
+                interpolator = android.view.animation.LinearInterpolator()
+            })
+        } else icon.clearAnimation()
+        // 保持已加载的频道可用，空屏时才需要同步改写操作按钮。
+        if (visibleChannels.isEmpty()) refresh()
+    }
+
+    private var windowFocused = false
+    private var focusVersion = 0
+    private val lowMemory = App.get().capacity.limited
+    private val schedulePreview = Runnable { enqueueVisiblePreviews() }
     /** 外部授权：刷新时是否允许把焦点从别处收回列表（用户在页签间浏览时为 false） */
     var canStealFocus: () -> Boolean = { true }
     private var visibleChannels: List<Channel> = emptyList()
@@ -55,13 +101,118 @@ class ChannelListView(context: Context) : LinearLayout(context) {
     /** 已经生效的排版，用于避免重复重建 LayoutManager */
     private var appliedGrid: Boolean? = null
     private var appliedSpan = 0
-    /** 上次 refresh 时的分类 key，用于判断是否需要恢复滚动位置 */
-    private var lastRefreshCategory: String? = null
+    private val compact = Ui.compact(context)
+    private var showingSpotlight = false
+    private var carousel = false
+    private var tallSpotlight = false
+    private val posterDp: Int get() = resources.configuration.let {
+        ArtPolicy.featureCard(it.screenWidthDp, it.screenHeightDp)
+    }
+    private var highlighted: Channel? = null
+    private var pendingArt: android.graphics.Bitmap? = null
+    private val presentArt = Runnable {
+        val channel = highlighted
+        if (channel != null && showingSpotlight && album.wall == Scene.AUTO) backdrop?.setArt(channel.id, pendingArt)
+        pendingArt = null
+    }
+
+    private fun highlight(channel: Channel) {
+        if (!showingSpotlight) return
+        val changed = highlighted?.id != channel.id
+        highlighted = channel
+        fillSpotlight(channel)
+        if (album.wall != Scene.AUTO) return
+        val custom = album.artwork(channel.id)
+        if (custom != null) {
+            scheduleArt(album.cached(custom), changed)
+            return
+        }
+        val bitmap = ChannelAdapter.samplePosters[channel.id]?.let {
+            (androidx.appcompat.content.res.AppCompatResources.getDrawable(context, it) as? android.graphics.drawable.BitmapDrawable)?.bitmap
+        } ?: PreviewStore.peek(channel.id)
+        scheduleArt(bitmap, changed)
+    }
+
+    private fun scheduleArt(image: android.graphics.Bitmap?, changed: Boolean) {
+        removeCallbacks(presentArt)
+        pendingArt = image
+        if (changed && channelList.hasFocus() && !album.reduceMotion) postDelayed(presentArt, 90L) else presentArt.run()
+    }
+
+    private fun fillSpotlight(c: Channel) {
+        val (now, next) = App.get().epg.nowNext(c)
+        findViewById<TextView>(R.id.spotKicker).text =
+            listOf(c.number.toString().padStart(3, '0'), c.groupName, Ui.resolutionTag(c.name))
+                .filter { it.isNotBlank() }.joinToString("   ·   ")
+        findViewById<TextView>(R.id.spotName).text = Ui.displayName(c.name)
+        findViewById<TextView>(R.id.spotProgram).text = when {
+            now != null -> "${Ui.hhmm(now.start)}  ${now.title}" +
+                if (next == null) "" else "     接下来  ${next.title}"
+            next != null -> "${Ui.hhmm(next.start)}  ${next.title}  ·  即将播出"
+            else -> "按确认键播放，长按确认键管理收藏"
+        }
+        if (!tallSpotlight || now == null || now.stop <= now.start) {
+            findViewById<View>(R.id.spotTimeline).visibility = View.GONE
+            return
+        }
+        val time = System.currentTimeMillis()
+        val remaining = (now.stop - time).coerceAtLeast(0)
+        findViewById<View>(R.id.spotTimeline).visibility = View.VISIBLE
+        findViewById<android.widget.ProgressBar>(R.id.spotProgress).progress =
+            (1000.0 * (time - now.start) / (now.stop - now.start)).toInt().coerceIn(0,1000)
+        findViewById<TextView>(R.id.spotRemaining).text =
+            context.getString(R.string.showcase_live, (remaining + 59999) / 60000, Ui.hhmm(now.stop))
+    }
+
+    private fun layoutSpotlight(firstRun: Boolean, list: List<Channel>) {
+        val enable = list.isNotEmpty() && prefs.gridMode && prefs.cinematic && !lowMemory && !compact
+        val background = if (firstRun) album.welcome else album.wall
+        val feature = enable && carousel
+        backdrop?.feature(feature)
+        backdrop?.showWelcome(firstRun && background == Scene.AUTO)
+        if (background != Scene.AUTO) backdrop?.clearArt()
+        if (enable != showingSpotlight || feature != tallSpotlight) {
+            showingSpotlight = enable
+            tallSpotlight = feature
+            channelAdapter.cinematic = enable
+            val height = resources.configuration.screenHeightDp
+            val hero = if (feature) (height - 64 - 52 - posterDp * 9 / 16 - 65).coerceAtLeast(135) else 104
+            val slim = hero < 185 || resources.configuration.fontScale > 1.15f
+            findViewById<View>(R.id.spotlight).apply {
+                visibility = if (enable) VISIBLE else GONE
+                layoutParams = layoutParams.apply { this.height = Ui.dpi(context,hero.toFloat()) }
+            }
+            findViewById<TextView>(R.id.spotName).textSize = if (!feature) 32f else if (slim) 34f else 45f
+            findViewById<TextView>(R.id.spotKicker).textSize = if (feature && !slim) 14f else 12f
+            findViewById<TextView>(R.id.spotProgram).textSize = if (feature && !slim) 16f else 14f
+            findViewById<View>(R.id.spotTimeline).visibility = View.GONE
+            val header = findViewById<View>(R.id.heading)
+            header.layoutParams = header.layoutParams.apply { this.height = Ui.dpi(context, if (enable) 52f else 76f) }
+            title.textSize = if (enable) 19f else 27f
+            subtitle.textSize = if (enable) 11.5f else 13f
+            channelList.post { adjustThumbHeight() }
+        }
+        syncWallpaper()
+        if (enable) {
+            val position = channelList.focusedChild?.let(channelList::getChildAdapterPosition) ?: -1
+            highlight(list.getOrNull(position) ?: list.first())
+        } else {
+            highlighted = null
+            removeCallbacks(presentArt)
+            pendingArt = null
+            backdrop?.clearArt()
+        }
+    }
+
 
     init {
         orientation = VERTICAL
         LayoutInflater.from(context).inflate(R.layout.view_channel_list, this, true)
 
+        findViewById<View>(R.id.spotlight).apply {
+            val end = resources.configuration.screenWidthDp * (1f - ChannelGeometry.TEXT_END)
+            setPaddingRelative(paddingStart, paddingTop, Ui.dpi(context, end), paddingBottom)
+        }
         channelList = findViewById(R.id.channelList)
         title = findViewById(R.id.title)
         subtitle = findViewById(R.id.subtitle)
@@ -70,27 +221,90 @@ class ChannelListView(context: Context) : LinearLayout(context) {
         emptyTitle = findViewById(R.id.emptyTitle)
         emptyDesc = findViewById(R.id.emptyDesc)
         emptyAction = findViewById(R.id.emptyAction)
-        emptyAction.setOnClickListener { onOpenSources?.invoke() }
+        channelAdapter.onHighlight = { highlight(it) }
+        channelAdapter.onPicture = { channel, image ->
+            if (showingSpotlight && album.wall == Scene.AUTO && highlighted?.id == channel.id) scheduleArt(image, false)
+        }
+        if (compact) {
+            val inset = Ui.dpi(context, 36f)
+            emptyPanel.setPaddingRelative(inset, 0, inset, Ui.dpi(context, 12f))
+            emptyDesc.maxWidth = Ui.dpi(context, 360f)
+            emptyDesc.textSize = 14f
+            for (button in listOf(R.id.emptyAction, R.id.trySample, R.id.otherWays, R.id.wallEntry)) {
+                findViewById<TextView>(button).apply {
+                    textSize = 13f
+                    val pad = Ui.dpi(context, 13f)
+                    setPaddingRelative(pad, 0, pad, 0)
+                }
+            }
+        }
+        val media = findViewById<View>(R.id.btnArt)
+        media.visibility = if (compact) View.GONE else View.VISIBLE
+        val entry = findViewById<View>(R.id.wallEntry)
+        listOf(media,entry).forEach { button ->
+            button.setOnClickListener { GalleryActivity.show(context) }
+            var held = false
+            button.setOnLongClickListener {
+                GalleryActivity.show(context, frameOnly = true)
+                held = true
+                true
+            }
+            button.setOnKeyListener { view, code, event ->
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) held = false
+                if (event.isLongPress && view.isPressed &&
+                    (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+                    view.cancelLongPress()
+                    view.isPressed = false
+                    held || view.performLongClick()
+                } else false
+            }
+            button.contentDescription = context.getString(R.string.open_gallery)
+            Ui.focusScale(button)
+        }
+        emptyAction.setOnClickListener {
+            when {
+                clearSearch() -> Unit
+                repo.sources.isEmpty() && !repo.inDemo -> onScan?.invoke()
+                canRetry -> onRefreshRequest?.invoke()
+                repo.channels.isEmpty() && !repo.hasUnfilteredChannels -> onOpenSources?.invoke()
+                repo.hasUnfilteredChannels && repo.channels.isEmpty() -> onSettings?.invoke()
+                recentOnly && !prefs.rememberRecent -> onSettings?.invoke()
+                repo.channels.isNotEmpty() && (favoritesOnly || recentOnly) -> onAllChannels?.invoke()
+                else -> onOpenSources?.invoke()
+            }
+        }
+        findViewById<View>(R.id.otherWays).setOnClickListener { onOpenSources?.invoke() }
+        findViewById<View>(R.id.trySample).setOnClickListener { onDemo?.invoke(true) }
+        findViewById<View>(R.id.btnSearch).setOnClickListener { showSearch() }
+        emptyAction.isFocusableInTouchMode = true
         Ui.focusScale(emptyAction)
+        Ui.focusScale(findViewById(R.id.trySample))
+        Ui.focusScale(findViewById(R.id.otherWays))
+        Ui.focusScale(findViewById(R.id.btnSearch))
+        Ui.focusScale(findViewById(R.id.btnRefresh))
 
         channelList.adapter = channelAdapter
         channelList.itemAnimator = null
         channelList.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                enqueueVisiblePreviews()
+                deferPreviews()
             }
         })
-        channelList.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            enqueueVisiblePreviews()
+        channelList.addOnLayoutChangeListener { _, l, top, r, bottom, oldL, oldTop, oldR, oldBottom ->
+            if (r - l != oldR - oldL || bottom - top != oldBottom - oldTop) channelList.post { adjustThumbHeight() }
+            deferPreviews()
         }
 
         btnCategory.setOnClickListener { showCategoryDialog() }
-        findViewById<TextView>(R.id.btnRandom).setOnClickListener {
-            visibleChannels.randomOrNull()?.let { onPlay?.invoke(it) }
-                ?: Toast.makeText(context, "当前分类没有频道", Toast.LENGTH_SHORT).show()
+        findViewById<TextView>(R.id.btnSource).setOnClickListener {
+            when {
+                recentOnly -> confirmHistoryClear()
+                repo.inDemo -> onDemo?.invoke(false)
+                else -> onOpenSources?.invoke()
+            }
         }
         findViewById<ImageView>(R.id.btnRefresh).setOnClickListener { onRefreshRequest?.invoke() }
-        Ui.focusScale(findViewById(R.id.btnRandom))
+        Ui.focusScale(findViewById(R.id.btnSource))
         Ui.focusScale(findViewById(R.id.btnCategory))
 
         refresh()
@@ -99,19 +313,24 @@ class ChannelListView(context: Context) : LinearLayout(context) {
     private fun applyLayout() {
         val gridMode = prefs.gridMode
         val widthDp = resources.configuration.screenWidthDp
-        gridSpan = if (gridMode) {
-            when {
-                widthDp in 1 until 720 -> 2
-                widthDp < 900 -> 3
-                else -> 4
-            }
-        } else 1
+        val wantCarousel = gridMode && prefs.cinematic && album.columns == ArtPolicy.CAROUSEL &&
+            ArtPolicy.supportsCarousel(widthDp,resources.configuration.screenHeightDp,lowMemory,compact)
+        gridSpan = if (wantCarousel) 0 else ArtPolicy.columns(widthDp, repo.inDemo, album.columns, !gridMode)
+        val side = Ui.dpi(context, if (repo.inDemo && gridSpan == 3 && (!prefs.cinematic || lowMemory)) widthDp * .09f else 40f)
+        if (channelList.paddingLeft != side) {
+            channelList.setPadding(side, channelList.paddingTop, side, channelList.paddingBottom)
+            appliedSpan = 0
+        }
         // 排版没有变化就不要重建：换 LayoutManager 会清空滚动位置和焦点，
         // 从播放页返回时会跳回列表顶部
         if (appliedGrid == gridMode && appliedSpan == gridSpan) return
         appliedGrid = gridMode
         appliedSpan = gridSpan
-        channelList.layoutManager = if (gridMode) {
+        carousel = wantCarousel
+        channelAdapter.cardWidth = if (carousel) Ui.dpi(context,posterDp.toFloat()) else LayoutParams.MATCH_PARENT
+        channelList.layoutManager = if (carousel) {
+            LinearLayoutManager(context,LinearLayoutManager.HORIZONTAL,false)
+        } else if (gridMode) {
             GridLayoutManager(context, gridSpan)
         } else {
             LinearLayoutManager(context)
@@ -121,122 +340,251 @@ class ChannelListView(context: Context) : LinearLayout(context) {
         }
         channelList.addItemDecoration(GridSpacing(gridSpan, Ui.dpi(context, 16f)))
 
-        // 网格模式：提前算好 thumb 的 16:9 固定高度，避免每张卡 bind 时 post 改高度导致整墙重排
         if (gridMode) {
-            channelList.post {
-                val listWidth = channelList.width - channelList.paddingStart - channelList.paddingEnd
-                val itemPadding = Ui.dpi(context, 6f) * 2  // item 根 LinearLayout 的左右 padding 各 6dp
-                val spacing = Ui.dpi(context, 16f) * (gridSpan - 1)
-                val itemWidth = (listWidth - spacing) / gridSpan - itemPadding
-                val thumbHeight = (itemWidth * 9 / 16).coerceAtLeast(Ui.dpi(context, 80f))
-                channelAdapter.setGridThumbHeight(thumbHeight)
-            }
-        } else {
-            channelAdapter.setGridThumbHeight(0)
-        }
+            channelList.post { adjustThumbHeight() }
+        } else channelAdapter.setGridThumbHeight(0)
     }
 
-    fun requestInitialFocus() {
-        channelList.post {
-            if (emptyPanel.visibility == View.VISIBLE && emptyAction.visibility == View.VISIBLE) {
-                emptyAction.requestFocus()
-            } else {
-                focusFirstChannel()
-            }
+    private fun adjustThumbHeight() {
+        if (carousel) {
+            channelAdapter.setGridThumbHeight(Ui.dpi(context,posterDp * 9f / 16f))
+            return
         }
+        val width = channelList.width - channelList.paddingStart - channelList.paddingEnd
+        if (width <= 0 || gridSpan < 2) return
+        val spacing = Ui.dpi(context, 16f) * (gridSpan - 1)
+        val thumbWidth = (width - spacing) / gridSpan
+        val fit = ChannelGeometry.thumbHeight(thumbWidth, channelList.height, channelList.paddingTop +
+            channelList.paddingBottom, Ui.dpi(context, 42f), Ui.dpi(context, 90f),
+            repo.inDemo && gridSpan == 3 && !compact)
+        channelAdapter.setGridThumbHeight(fit)
     }
 
-    /** 从播放页或后台返回时，把焦点还给刚才观看的频道，必要时滚到该卡片 */
     fun restoreFocus(channelId: String?) {
-        if (!isShown || visibility != View.VISIBLE) return
-        if (visibleChannels.isEmpty()) {
-            if (emptyAction.visibility == View.VISIBLE) emptyAction.requestFocus()
-            return
-        }
-        val lm = channelList.layoutManager as? LinearLayoutManager ?: return
-        val index = visibleChannels.indexOfFirst { it.id == channelId }
-            .takeIf { it >= 0 } ?: 0
-        channelList.post {
-            lm.scrollToPosition(index)
-            // scrollToPosition 只保证目标可见，等这一帧布局完成后再取视图
-            channelList.post {
-                channelList.findViewHolderForAdapterPosition(index)?.itemView?.requestFocus()
+        val position = if (channelId.isNullOrBlank()) -1
+            else if (visibleChannels === repo.channels) repo.findById(channelId)?.number?.minus(1) ?: -1
+            else visibleChannels.indexOfFirst { it.id == channelId }
+        if (position < 0 && channelList.hasFocus()) return
+        focusAt(position.coerceAtLeast(0))
+    }
+
+    fun focusCurrentVisible() {
+        val lm = channelList.layoutManager as? LinearLayoutManager
+        focusAt(lm?.findFirstCompletelyVisibleItemPosition()?.coerceAtLeast(0) ?: 0)
+    }
+
+    private fun focusAt(position: Int) {
+        val version = ++focusVersion
+        fun request(retries: Int) {
+            if (version != focusVersion || !isShown || !canStealFocus()) return
+            if (visibleChannels.isEmpty()) {
+                if (emptyAction.isShown) emptyAction.requestFocus()
+                else findViewById<View>(R.id.btnSearch).requestFocus()
+                return
+            }
+            val index = position.coerceIn(0, visibleChannels.lastIndex)
+            val row = channelList.findViewHolderForAdapterPosition(index)?.itemView
+            if (row != null && row.requestFocus()) return
+            if (retries > 0) {
+                channelList.scrollToPosition(index)
+                channelList.postOnAnimation { request(retries - 1) }
             }
         }
+        if (channelList.isLaidOut && isShown && !channelList.isComputingLayout && !channelList.hasPendingAdapterUpdates()) {
+            request(4)
+        } else post { postOnAnimation { request(4) } }
     }
 
-    /** Tab 切换回来时：LinearLayoutManager 已经保留了滚动位置，
-     * 只需要把焦点还给当前可见的卡片，不要强制滚动 */
-    fun focusCurrentVisible() {
-        if (!isShown || visibility != View.VISIBLE) return
-        if (visibleChannels.isEmpty()) {
-            if (emptyAction.visibility == View.VISIBLE) emptyAction.requestFocus()
-            return
-        }
-        val lm = channelList.layoutManager as? LinearLayoutManager ?: return
-        val firstVisible = lm.findFirstVisibleItemPosition().takeIf { it >= 0 } ?: return
-        channelList.post {
-            channelList.findViewHolderForAdapterPosition(firstVisible)?.itemView?.requestFocus()
+    private var staticSelection = ""
+    private var wallpaperRevision = -1L
+    private var collection: List<Scene> = emptyList()
+    private var wallpaperIndex = 0
+    private val nextWallpaper = Runnable {
+        if (canRotate()) {
+            wallpaperIndex = ArtPolicy.nextIndex(wallpaperIndex,1,collection.size)
+            personalWall?.present(collection[wallpaperIndex], rotating = true)
+            scheduleWallpaper()
         }
     }
 
-    /** 只抓取当前屏幕和前后一行/两项的预览，滚动后再补充新的可见卡片 */
+    private fun canRotate() = foreground && windowFocused && isShown && collection.size > 1 &&
+        album.wallSeconds > 0 && !album.reduceMotion && staticSelection != Scene.AUTO && staticSelection != Scene.SOLID
+
+    private fun scheduleWallpaper() {
+        removeCallbacks(nextWallpaper)
+        if (canRotate()) postDelayed(nextWallpaper,album.wallSeconds * 1000L)
+    }
+
+    internal fun syncWallpaper() {
+        val layer = personalWall ?: return
+        val firstRun = repo.sources.isEmpty() && !repo.inDemo
+        val value = if (firstRun) album.welcome else album.wall
+        val show = value != Scene.AUTO && visibility == View.VISIBLE && foreground
+        val wasVisible = layer.visibility == View.VISIBLE
+        val changed = staticSelection != value || album.revision != wallpaperRevision
+        if (changed) {
+            staticSelection = value
+            wallpaperRevision = album.revision
+            val start = album.resolve(value)
+            collection = if (album.wallSeconds > 0 && !album.reduceMotion &&
+                start.key != Scene.AUTO && start.key != Scene.SOLID) album.sequence(start) else listOf(start)
+            wallpaperIndex = collection.indexOfFirst { it.key == value }.coerceAtLeast(0)
+        }
+        layer.setActive(show)
+        if (show) {
+            layer.visibility = View.VISIBLE
+            layer.home(firstRun, showingSpotlight, tallSpotlight)
+            layer.present(collection[wallpaperIndex])
+        } else {
+            layer.visibility = View.GONE
+            if (!foreground || value == Scene.AUTO) layer.clear()
+        }
+        if (changed || !show || !wasVisible) scheduleWallpaper()
+    }
+
+    fun appearanceChanged() {
+        refresh()
+        channelAdapter.notifyItemRangeChanged(0,channelAdapter.itemCount)
+        updatePrograms()
+    }
+
+    fun setForeground(active: Boolean) {
+        foreground = active
+        syncWallpaper()
+        if (active) deferPreviews() else {
+            stopPreviews()
+            capturer?.release()
+        }
+    }
+
+    fun windowActive(focused: Boolean) {
+        windowFocused = focused
+        scheduleWallpaper()
+        if (focused && foreground) deferPreviews() else stopPreviews()
+    }
+
+    private val videoBackdrop: Boolean get() {
+        if (repo.inDemo || !album.wall.startsWith("a") || album.wall == Scene.AUTO) return false
+        return collection.any { it.picture?.type == io.opentv.live.appearance.PictureType.MP4 &&
+            io.opentv.live.appearance.ArtDecoder.canPlay(it) }
+    }
+
+    private fun deferPreviews() {
+        removeCallbacks(schedulePreview)
+        if (foreground && windowFocused && isShown && !repo.inDemo && prefs.gridMode && prefs.previewEnabled && !prefs.singleConnection && !lowMemory && !videoBackdrop) {
+            postDelayed(schedulePreview, 380)
+        } else {
+            stopPreviews()
+        }
+    }
+
+    private fun stopPreviews() {
+        removeCallbacks(schedulePreview)
+        capturer?.stop()
+    }
+
+    /** 只抓当前可见频道。快速滚动、后台、列表模式均不发起解码。 */
     private fun enqueueVisiblePreviews() {
-        if (!isShown || visibleChannels.isEmpty()) return
+        if (!isShown || !foreground || !windowFocused || repo.inDemo || visibleChannels.isEmpty()) return
         val lm = channelList.layoutManager as? LinearLayoutManager ?: return
         val first = lm.findFirstVisibleItemPosition()
-        val last = lm.findLastVisibleItemPosition()
-        if (first == RecyclerView.NO_POSITION || last == RecyclerView.NO_POSITION) return
-        val nearby = if (prefs.gridMode) gridSpan else 2
-        val from = (first - nearby).coerceAtLeast(0)
-        val to = (last + nearby).coerceAtMost(visibleChannels.lastIndex)
-        capturer?.enqueue(visibleChannels.subList(from, to + 1))
+        val last = lm.findLastVisibleItemPosition().coerceAtMost(visibleChannels.lastIndex)
+        if (first < 0 || last < first) return
+        capturer?.start()
+        capturer?.enqueue(visibleChannels.subList(first, last + 1).filter { album.artwork(it.id) == null })
     }
 
-    /** 焦点是否在频道网格内；头部按钮区按上键时要回导航胶囊，网格内仍交给系统逐级上移 */
     fun isGridFocused(): Boolean = channelList.hasFocus()
 
-    /** 页面可见时才抓预览帧；切到别的页或进入播放页立刻停下 */
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
-        if (visibility == View.VISIBLE && windowVisibility == View.VISIBLE) {
-            capturer?.start()
-            enqueueVisiblePreviews()
-        } else {
-            capturer?.stop()
-        }
-    }
-
-    override fun onWindowVisibilityChanged(visibility: Int) {
-        super.onWindowVisibilityChanged(visibility)
-        if (visibility == View.VISIBLE && this.visibility == View.VISIBLE) {
-            capturer?.start()
-            enqueueVisiblePreviews()
-        } else {
-            capturer?.stop()
-        }
+        if (foreground) deferPreviews()
     }
 
     override fun onDetachedFromWindow() {
+        removeCallbacks(nextWallpaper)
+        removeCallbacks(presentArt)
+        removeCallbacks(schedulePreview)
         capturer?.release()
         super.onDetachedFromWindow()
     }
 
-    private fun focusFirstChannel(retry: Int = 3) {
-        val lm = channelList.layoutManager as? LinearLayoutManager ?: return
-        lm.scrollToPosition(0)
-        channelList.post {
-            val target = lm.findViewByPosition(0) ?: channelList.getChildAt(0)
-            if (target != null) {
-                target.requestFocus()
-            } else if (retry > 0) {
-                // 首次显示时列表可能还没完成布局，焦点会落空，稍后重试
-                channelList.postDelayed({ focusFirstChannel(retry - 1) }, 120)
-            }
+    fun updatePrograms() {
+        if (showingSpotlight) highlighted?.let { fillSpotlight(it) }
+        val first = (channelList.layoutManager as? LinearLayoutManager)?.findFirstVisibleItemPosition() ?: return
+        val last = (channelList.layoutManager as LinearLayoutManager).findLastVisibleItemPosition()
+        if (first >= 0 && last >= first && last < channelAdapter.itemCount) {
+            channelAdapter.notifyItemRangeChanged(first, last - first + 1, ChannelAdapter.PROGRAM)
         }
     }
 
+    fun clearSearch(): Boolean {
+        if (search.isEmpty()) return false
+        search = ""
+        refresh()
+        focusAt(0)
+        return true
+    }
+
+    private fun confirmHistoryClear() {
+        if (repo.recentChannels().isEmpty()) return
+        AlertDialog.Builder(context, R.style.Theme_FreeTV_Dialog)
+            .setTitle("清空最近观看？")
+            .setMessage("将清除最近观看和上次播放位置，保留全部频道和收藏。")
+            .setNegativeButton("取消", null)
+            .setPositiveButton("清空") { _, _ ->
+                repo.clearHistory()
+                search = ""
+                refresh()
+                focusAt(0)
+            }.showOnTv()
+    }
+
+    fun showSearch() {
+        onEnterContent?.invoke()
+        val input = EditText(context).apply {
+            hint = "频道名、分类或台号"
+            setSingleLine()
+            setText(search)
+            selectAll()
+            setBackgroundResource(R.drawable.bg_search)
+            val pad = Ui.dpi(context, 16f)
+            setPadding(pad, pad, pad, pad)
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+        }
+        val dialog = AlertDialog.Builder(context, R.style.Theme_FreeTV_Dialog)
+            .setTitle(when {
+                favoritesOnly -> "搜索收藏"
+                recentOnly -> "搜索最近观看"
+                else -> "搜索全部频道"
+            })
+            .setView(android.widget.FrameLayout(context).apply {
+                val inset = Ui.dpi(context, 20f)
+                setPadding(inset, Ui.dpi(context, 12f), inset, 0)
+                addView(input)
+            })
+            .setNegativeButton("取消", null)
+            .setNeutralButton("清除") { _, _ -> clearSearch() }
+            .setPositiveButton("搜索") { _, _ ->
+                selectedKey = KEY_ALL
+                search = input.text.toString().trim()
+                refresh()
+                focusAt(0)
+            }.create()
+        input.setOnEditorActionListener { _, actionId, event ->
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH ||
+                event?.keyCode == android.view.KeyEvent.KEYCODE_ENTER) {
+                if (event == null || event.action == android.view.KeyEvent.ACTION_DOWN)
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+                true
+            } else false
+        }
+        dialog.showOnTv()
+        input.requestFocus()
+    }
+
     private fun showCategoryDialog() {
+        onEnterContent?.invoke()
         val groups = buildGroups()
         val labels = groups.map { "${it.label}（${it.count}）" }.toTypedArray()
         val checked = groups.indexOfFirst { it.key == selectedKey }.coerceAtLeast(0)
@@ -244,57 +592,50 @@ class ChannelListView(context: Context) : LinearLayout(context) {
             .setTitle("频道分类")
             .setSingleChoiceItems(labels, checked) { dialog, which ->
                 dialog.dismiss()
+                search = ""
                 selectedKey = groups[which].key
                 refresh()
-                channelList.post { focusFirstChannel() }
+                focusAt(0)
             }
             .setNegativeButton("取消", null)
-            .show()
+            .showOnTv()
     }
 
-    /** 收藏已独立成顶部导航页，这里只切换数据来源 */
-    fun setFavoritesOnly(on: Boolean) {
-        if (favoritesOnly == on) return
-        favoritesOnly = on
-        selectedKey = KEY_ALL
+    fun setPage(favorites: Boolean, recent: Boolean) {
+        if (favoritesOnly == favorites && recentOnly == recent) return
+        if (!favoritesOnly && !recentOnly) channelGroup = selectedKey
+        favoritesOnly = favorites
+        recentOnly = recent
+        search = ""
+        selectedKey = if (favorites || recent) KEY_ALL else channelGroup
         refresh()
     }
 
     /** 数据变化后整体刷新（刷新播放源、收藏变化、设置变化时调用） */
     fun refresh() {
-        // 在 submit 改变 adapter 数据之前，记住滚动位置；
-        // DiffUtil.dispatchUpdatesTo 会破坏 LinearLayoutManager 的偏移
-        val lm = channelList.layoutManager as? LinearLayoutManager
-        val savedFirst = lm?.findFirstVisibleItemPosition() ?: -1
-        val savedOffset = lm?.findViewByPosition(savedFirst)?.top ?: 0
-
+        val focused = channelList.focusedChild
+        val position = focused?.let { channelList.getChildAdapterPosition(it) } ?: -1
+        val id = visibleChannels.getOrNull(position)?.id
+        val wasEmpty = visibleChannels.isEmpty()
         applyLayout()
-        val groups = buildGroups()
-        if (groups.none { it.key == selectedKey }) selectedKey = KEY_ALL
+        if (selectedKey != KEY_ALL && repo.groupSize(selectedKey) == 0) selectedKey = KEY_ALL
         refreshChannels()
-
-        // 如果分类没变化，恢复之前的滚动位置
-        if (savedFirst >= 0 && selectedKey == lastRefreshCategory) {
-            channelList.post {
-                val currentLm = channelList.layoutManager as? LinearLayoutManager ?: return@post
-                currentLm.scrollToPositionWithOffset(savedFirst, savedOffset)
-                channelList.post {
-                    // 只有焦点本来就在列表里，或者用户没有在页签间浏览时才回收焦点；
-                    // 否则刷新会把焦点从顶部页签抢到卡片上
-                    if (channelList.hasFocus() || canStealFocus()) {
-                        channelList.findViewHolderForAdapterPosition(savedFirst)?.itemView?.requestFocus()
-                    }
-                }
+        if (wasEmpty && visibleChannels.isNotEmpty() && canStealFocus()) {
+            restoreFocus(prefs.lastChannelId)
+        } else if (id != null && canStealFocus()) {
+            val newIndex = if (visibleChannels.getOrNull(position)?.id == id) position
+                else visibleChannels.indexOfFirst { it.id == id }
+            if (newIndex != position || !channelList.hasFocus()) {
+                focusAt(if (newIndex < 0) position else newIndex)
             }
         }
-        lastRefreshCategory = selectedKey
     }
 
     private fun buildGroups(): List<GroupEntry> {
         val out = ArrayList<GroupEntry>()
         out.add(GroupEntry(KEY_ALL, "全部频道", repo.channels.size))
         repo.groups.forEach { g ->
-            val count = repo.channels.count { it.groupName == g }
+            val count = repo.groupSize(g)
             if (count > 0) out.add(GroupEntry(g, g, count))
         }
         return out
@@ -305,43 +646,103 @@ class ChannelListView(context: Context) : LinearLayout(context) {
             KEY_ALL -> null
             else -> selectedKey
         }
-        val list = repo.channelsIn(group, favoritesOnly, "")
+        val list = when {
+            !recentOnly -> repo.channelsIn(group, favoritesOnly, search)
+            search.isEmpty() -> repo.recentChannels()
+            else -> {
+                val hits = repo.channelsIn(null, false, search).mapTo(HashSet()) { it.id }
+                repo.recentChannels().filter { it.id in hits }
+            }
+        }
         visibleChannels = list
 
         channelAdapter.submit(list, prefs.gridMode, prefs.favorites)
 
         title.text = when {
+            search.isNotEmpty() -> "搜索 · $search"
             favoritesOnly -> "我的收藏"
+            recentOnly -> "最近观看"
+            repo.inDemo && selectedKey == KEY_ALL -> "离线体验"
             selectedKey == KEY_ALL -> "全部频道"
             else -> selectedKey
         }
-        btnCategory.visibility = if (favoritesOnly) View.GONE else View.VISIBLE
-        btnCategory.text = "频道分类：" + if (selectedKey == KEY_ALL) "全部频道" else selectedKey
-        subtitle.text = if (favoritesOnly) "共 ${list.size} 个收藏" else "共 ${list.size} 个频道"
+        btnCategory.visibility = if (favoritesOnly || recentOnly) View.GONE else View.VISIBLE
+        btnCategory.text = if (selectedKey == KEY_ALL) "频道分类" else selectedKey
+        findViewById<TextView>(R.id.btnSource).apply {
+            text = when {
+                recentOnly -> "清空记录"
+                repo.inDemo -> "退出体验"
+                else -> "管理播放源"
+            }
+            visibility = if (recentOnly && list.isEmpty()) View.GONE else View.VISIBLE
+        }
+        findViewById<View>(R.id.btnRefresh).visibility =
+            if (repo.inDemo || recentOnly) View.GONE else View.VISIBLE
+        subtitle.text = when {
+            !repo.inDemo && repo.channels.isEmpty() && repo.sources.isNotEmpty() ->
+                if (refreshing) "正在更新播放源" else "已启用 ${repo.sources.count { it.enabled }} 个播放源"
+            search.isNotEmpty() -> "${list.size} 个结果  ·  按返回键清除"
+            recentOnly -> "最近成功播放的 ${list.size} 个频道"
+            favoritesOnly -> "${list.size} 个频道  ·  长按确认键管理收藏"
+            repo.inDemo -> "${list.size} 段本地短片  ·  确认播放，长按收藏"
+            else -> "${list.size} 个频道  ·  确认播放，长按收藏"
+        }
 
         val empty = list.isEmpty()
         emptyPanel.visibility = if (empty) View.VISIBLE else View.GONE
         channelList.visibility = if (empty) View.INVISIBLE else View.VISIBLE
 
-        channelList.post { enqueueVisiblePreviews() }
-
-        // 首次拿到频道后把焦点落到第一张卡片，避免启动时停在头部按钮上
-        if (!autoFocusDone && list.isNotEmpty()) {
-            autoFocusDone = true
-            channelList.post { focusFirstChannel() }
+        if (empty) stopPreviews() else deferPreviews()
+        val firstRun = repo.sources.isEmpty() && !repo.inDemo
+        layoutSpotlight(firstRun, list)
+        emptyTitle.textSize = when {
+            compact -> if (firstRun) 28f else 23f
+            firstRun -> 40f
+            else -> 30f
         }
+        emptyAction.setCompoundDrawablesRelativeWithIntrinsicBounds(
+            if (firstRun) R.drawable.ic_scan else 0, 0, 0, 0)
+        androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(
+            emptyAction, context.getColorStateList(R.color.button_label_tint))
+        listOf(R.id.trySample, R.id.emptyEyebrow, R.id.emptyTip, R.id.wallEntry).forEach {
+            findViewById<View>(it).visibility = if (firstRun) View.VISIBLE else View.GONE
+        }
+        findViewById<View>(R.id.heading).visibility = if (firstRun) View.GONE else View.VISIBLE
+        findViewById<TextView>(R.id.otherWays).apply {
+            visibility = if (firstRun || canRetry) View.VISIBLE else View.GONE
+            text = if (firstRun) "手动导入" else "管理播放源"
+        }
+        if (firstRun) search = ""
         when {
-            repo.sources.isEmpty() -> {
-                emptyTitle.text = "还没有频道"
-                emptyDesc.text = "添加 M3U 订阅地址，或导入本地播放列表后即可观看。"
+            firstRun -> {
+                emptyTitle.text = "添加播放列表"
+                emptyDesc.setText(R.string.setup_intro)
+            }
+            search.isNotEmpty() -> {
+                emptyTitle.text = "没有匹配的频道"
+                emptyDesc.text = "试试其他频道名、分类或台号。"
             }
             repo.channels.isEmpty() && repo.hasUnfilteredChannels -> {
                 emptyTitle.text = "频道已被设置过滤"
                 emptyDesc.text = "当前过滤设置隐藏了全部频道，可在「设置 → 频道列表」中关闭相应过滤项。"
             }
+            repo.channels.isEmpty() && refreshing -> {
+                emptyTitle.text = "正在读取频道…"
+                emptyDesc.text = "播放列表较大时需要一些时间。加载完成后，频道会自动显示在这里。"
+            }
+            canRetry -> {
+                emptyTitle.text = "暂时无法读取频道"
+                val error = repo.sources.first { it.enabled && it.lastError.isNotBlank() }.lastError
+                emptyDesc.text = context.getString(R.string.list_update_failed,error)
+            }
             repo.channels.isEmpty() -> {
-                emptyTitle.text = "还没有可用频道"
-                emptyDesc.text = "请检查播放源是否已启用并能正常访问，然后重新更新。"
+                emptyTitle.text = if (repo.sources.none { it.enabled }) "播放源均已停用" else "还没有可用频道"
+                emptyDesc.text = "请在「管理播放源」中启用播放源，或添加新的播放列表。"
+            }
+            recentOnly -> {
+                emptyTitle.text = if (prefs.rememberRecent) "还没有观看记录" else "观看记录已关闭"
+                emptyDesc.text = if (prefs.rememberRecent) "播放频道后，你可以在这里快速回到最近看过的 30 个频道。"
+                    else "可在「设置」中开启记住最近观看。"
             }
             favoritesOnly -> {
                 emptyTitle.text = "还没有收藏"
@@ -352,20 +753,33 @@ class ChannelListView(context: Context) : LinearLayout(context) {
                 emptyDesc.text = "换一个频道分类看看，或者到设置里更新播放源。"
             }
         }
-        emptyAction.visibility =
-            if (repo.channels.isEmpty() && !repo.hasUnfilteredChannels) View.VISIBLE else View.GONE
-        emptyAction.text = if (repo.sources.isEmpty()) "添加播放源" else "管理播放源"
+        emptyAction.visibility = if (empty) View.VISIBLE else View.GONE
+        emptyAction.text = when {
+            firstRun -> "扫码添加"
+            search.isNotEmpty() -> "清除搜索"
+            repo.hasUnfilteredChannels && repo.channels.isEmpty() -> "调整过滤设置"
+            canRetry -> "立即重试"
+            repo.channels.isEmpty() -> "管理播放源"
+            recentOnly && !prefs.rememberRecent -> "打开设置"
+            repo.channels.isNotEmpty() && (favoritesOnly || recentOnly) -> "去看频道"
+            else -> "管理播放源"
+        }
     }
 
+    private var channelMenu: AlertDialog? = null
+
     private fun showChannelMenu(channel: Channel) {
+        if (channelMenu?.isShowing == true) return
         val faved = prefs.isFavorite(channel.id)
         val items = arrayOf(
             "播放",
             if (faved) "取消收藏" else "收藏该频道",
-            "复制频道地址",
-            "频道信息"
+            "随机播放",
+            "频道信息",
+            if (repo.inDemo) "退出体验" else "复制频道地址",
+            "自定义封面"
         )
-        AlertDialog.Builder(context, R.style.Theme_FreeTV_Dialog)
+        channelMenu = AlertDialog.Builder(context, R.style.Theme_FreeTV_Dialog)
             .setTitle(channel.name)
             .setItems(items) { _, which ->
                 when (which) {
@@ -375,7 +789,9 @@ class ChannelListView(context: Context) : LinearLayout(context) {
                         Toast.makeText(context, if (added) "已加入收藏" else "已取消收藏", Toast.LENGTH_SHORT).show()
                         refresh()
                     }
-                    2 -> {
+                    2 -> visibleChannels.randomOrNull()?.let { onPlay?.invoke(it) }
+                    5 -> GalleryActivity.show(context, channel.id, channel.name)
+                    4 -> if (repo.inDemo) onDemo?.invoke(false) else {
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         cm.setPrimaryClip(ClipData.newPlainText("channel", channel.url))
                         Toast.makeText(context, "地址已复制", Toast.LENGTH_SHORT).show()
@@ -383,9 +799,11 @@ class ChannelListView(context: Context) : LinearLayout(context) {
                     else -> {
                         val (now, next) = App.get().epg.nowNext(channel)
                         val msg = buildString {
-                            append("频道号：").append(String.format("%03d", channel.number)).append("\n")
+                            append("频道号：").append(String.format(java.util.Locale.CHINA, "%03d", channel.number)).append("\n")
                             append("分组：").append(channel.groupName).append("\n")
-                            append("地址：").append(channel.url).append("\n")
+                            if (repo.inDemo) append("来源：本地体验短片\n")
+                            else append("线路数：").append(channel.routeCount).append("\n")
+                                .append("主机：").append(android.net.Uri.parse(channel.url).host.orEmpty()).append("\n")
                             if (now != null) append("\n正在播出：").append(now.title)
                             if (next != null) append("\n接下来：").append(next.title)
                         }
@@ -393,11 +811,13 @@ class ChannelListView(context: Context) : LinearLayout(context) {
                             .setTitle("频道信息")
                             .setMessage(msg)
                             .setPositiveButton("知道了", null)
-                            .show()
+                            .showOnTv()
                     }
                 }
             }
-            .show()
+            .showOnTv().also { popup ->
+                popup.setOnDismissListener { if (channelMenu === popup) channelMenu = null }
+            }
     }
 }
 

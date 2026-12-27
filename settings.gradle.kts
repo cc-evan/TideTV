@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Bolt-IPTV"
+rootProject.name = "TideTV"
 include(":app")
